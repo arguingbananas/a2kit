@@ -638,7 +638,7 @@ RESULT: 16K GOOD
 Language card OK: --language-card is safe to use. Press a key on the Apple II to go back to the receiver.
 ```
 
-Press a key on the Apple II afterwards to go back to the receiver. The test overwrites `$1200–$148D`, and everything on the card.
+Press a key on the Apple II afterwards to go back to the receiver. With `--no-wait`, nobody needs to: the test ends its report with `DONE` and goes back to the receiver by itself, for tests left running unattended. The test overwrites `$1200–$12A5`, and everything on the card.
 
 **Longer sound.** Add `--language-card` to `video`, `show plan`, `show send` and `stream`, and sound that doesn't fit below `$C000` carries on in the card, at `$D000–$FEFF` in its bank 2. That's 47 more pages of 256 bytes, about 3 seconds, after the 6.2 s in main RAM. The top page, `$FF00–$FFFF`, is left alone because it holds the 6502's vectors.
 
@@ -825,7 +825,7 @@ A frame mark that changes page first shows the page the frame before it was draw
 | `$1300–$13FF` | Video player: the fast block after a page change |
 | `$1400–$15F7` | Video player: fast blocks, continued (copies, preloaded blocks, the language card, stores) |
 | `$1600–$18F3` | Video player: fast block drawing, its tables and its code (each on a page of its own, so the timing never changes) |
-| `$1900–$1FFF` | **Free** (1.75K; `lcprobe` uses `$1200–$148D` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
+| `$1900–$1FFF` | **Free** (1.75K; `lcprobe` uses `$1200–$12A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
 | `$2000–$3FFF` | Hi-res page 1 (the video player puts `$9B` in its screen holes) |
 | `$4000–$5FFF` | Hi-res page 2 (second show image; video with `--flip`, and the video player clears it, with `$9B` in the screen holes, when it starts; `ping` scratch space) |
 | `$6000–$BFFF` | Sound data (96 pages of 256 bytes, about 6.2 s), and a show's third and later pictures, packed. Before the sound is sent, packed pictures go here to be unpacked. A video's preloaded fast blocks (`--preload`) go after its sound |
