@@ -7,6 +7,8 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+- `lcprobe --no-wait`: the test program goes back to the receiver by itself
+  after its report instead of waiting for a key, for unattended tests.
 - Pillow 13.0 or newer is now required (it was 10.1): older versions have
   known security problems that 13.0 fixes.
 - The User Manual PDF's link to the changelog works: it pointed at a file on

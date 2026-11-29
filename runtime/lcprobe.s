@@ -1,7 +1,9 @@
 ; lcprobe.s - test all 16K of a language card (Microsoft RAMCard, etc).
 ; Loads at $1200. Runs from main RAM, calls no ROM while the card is switched in.
 ; Prints the result on the screen and sends it over the serial line, then waits
-; for a key and returns to the receiver with carry clear. It overwrites everything
+; for a key and returns to the receiver with carry clear. With the byte at $1203
+; (nowait) not zero, as `lcprobe --no-wait` sets it, it ends with DONE instead of
+; ANY KEY and returns at once, for tests nobody is watching. It overwrites everything
 ; in the card. See tools/lcprobe.py, which reads the result.
 ; Build: ca65 -I runtime runtime/lcprobe.s -o lcprobe.o
 ;        ld65 -C runtime/lcprobe.cfg lcprobe.o -o lcprobe.bin
@@ -26,7 +28,9 @@ msgp    = $0B                   ; 2 bytes
 
         .segment "CODE"
 
-start:  lda ROMTEST
+start:  jmp begin
+nowait: .byte 0                 ; $1203: not zero = don't wait for a key (lcprobe --no-wait)
+begin:  lda ROMTEST
         sta rombyte
         php
         sei
@@ -133,7 +137,14 @@ done:   lda LC_ROM              ; back to ROM before calling anything
         lda #$0D
         jsr out
 
-finish: lda #<m_end
+finish: lda nowait
+        beq @wait
+        lda #<m_done
+        ldy #>m_done
+        jsr puts
+        clc                     ; receiver and restart loop: listen again
+        rts
+@wait:  lda #<m_end
         ldy #>m_end
         jsr puts
         bit KBDSTRB
@@ -288,3 +299,4 @@ m_at:    .byte " AT ", 0
 m_got:   .byte " GOT ", 0
 m_want:  .byte " WANT ", 0
 m_end:   .byte "ANY KEY", $0D, 0
+m_done:  .byte "DONE", $0D, 0

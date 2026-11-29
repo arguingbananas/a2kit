@@ -106,7 +106,7 @@ def binary(name):
 
 
 # ---------------------------------------------------------------- 1. the probe
-def probe(**kw):
+def probe(nowait=False, **kw):
     m = Machine(**kw)
     tx, key = [], {"at": None, "hit": False}
 
@@ -124,6 +124,9 @@ def probe(**kw):
     m.mem.subscribe_to_read([0xC000], kbd)
     m.mem.subscribe_to_read([0xC010], strobe)
     m.load(lcprobe.PROBE_ADDR, binary("lcprobe.bin"))
+    if nowait:
+        m.load(lcprobe.NOWAIT_ADDR, [1])
+        key["at"] = float("inf")                 # nobody presses a key
     m.run(lcprobe.PROBE_ADDR)
     return bytes(tx).decode().replace("\r", "\n"), m
 
@@ -139,6 +142,12 @@ for name, kw, good, want in (
     expect((lcprobe.GOOD in text) == good and want in text, "probe, %s: reported correctly" % name)
     expect(not m.read_ram and not m.write_ram, "probe, %s: leaves ROM switched in" % name)
     expect(m.mpu.sp == 0xFF and not m.mpu.p & m.mpu.CARRY, "probe, %s: returns cleanly, carry clear" % name)
+for name, kw, good in (("good card", {}, True), ("no card", {"card": False}, False)):
+    text, m = probe(nowait=True, **kw)
+    expect(text.strip().endswith("DONE") and "ANY KEY" not in text and (lcprobe.GOOD in text) == good,
+           "probe --no-wait, %s: reports, ends with DONE, waits for no key" % name)
+    expect(not m.read_ram and not m.write_ram and m.mpu.sp == 0xFF and not m.mpu.p & m.mpu.CARRY,
+           "probe --no-wait, %s: ROM back, returns cleanly, carry clear" % name)
 
 
 # ---------------------------------------------------------------- 2. the receiver
