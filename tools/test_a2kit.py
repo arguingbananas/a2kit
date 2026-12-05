@@ -48,7 +48,7 @@ def apple2():
         seq, ln, lo, hi = rd(4)
         data = rd(ln) if ln else b""
         ck = rd(1)[0]
-        x = seq ^ ln ^ lo ^ hi
+        x = 0xA5 ^ seq ^ ln ^ lo ^ hi
         for b in data: x ^= b
         if not state["corrupted"] and seq == 3:
             state["corrupted"] = True; x ^= 1   # force one NAK

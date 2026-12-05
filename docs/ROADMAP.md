@@ -131,7 +131,7 @@ Raises the sound limit from about 6.2 s to about 9.2 s with `--language-card`. M
 
 ## 3. Small improvements
 
-- **Bytes the receiver can give back.** It is 362 of the 380 bytes the boot disk has. If new receiver code needs more room, the cheapest saving is the centred banner: dropping its two lines (`lda #17` / `sta CH`) frees 4 bytes and puts `A2KIT` back at the left.
+- **Bytes the receiver can give back.** It is 360 of the 380 bytes the boot disk has. If new receiver code needs more room, the cheapest saving is the centred banner: dropping its two lines (`lda #17` / `sta CH`) frees 4 bytes and puts `A2KIT` back at the left.
 - **Check the video player is running before streaming without `--install`.** `show send` now checks its sequencer (see Done), but a running video player can't answer memory reads, so `stream` without `--install` still trusts that the player is there. A read request answered by the receiver would show it isn't; check first that the player safely ignores such a request.
 - **Update the Installation Guide for ADTPro.** ADTPro 2.1.0 works on this machine at 115200 by booting its disk image from the Floppy Emu. Note that it needs the language card; that a2kit and ADTPro can't share the port; and that a `.DSK` on the Emu shouldn't be formatted in-system (write to a blank image, or use the Emu's `Blank.WOZ`).
 - **Document the working cable.** A photo or pinout of the cable and the card's jumper setting is still missing.
@@ -182,7 +182,7 @@ Raises the sound limit from about 6.2 s to about 9.2 s with `--language-card`. M
 - **`a2kit music FILE --port …`:** converts and streams. `--preview out.wav` renders the register stream on the computer with a small AY model, so it can be heard and tested without the Apple II.
 - **Shows:** a `music = "tune.ym"` scene, played from memory.
 - **Video:** `a2kit video --music tune.ym`, as part of the stream.
-- **The receiver doesn't change.** It has only 18 of the boot disk's 380 bytes to spare, so the players are separate uploaded programs, like `sequencer.bin` and `video.bin`.
+- **The receiver doesn't change.** It has only 20 of the boot disk's 380 bytes to spare, so the players are separate uploaded programs, like `sequencer.bin` and `video.bin`.
 - **Tests:** a VIA and AY model in the py65 simulator records register writes, so tests can check the right writes at the right times; the preview renderer turns them into sound. AppleWin and MAME emulate the card, for checks before real hardware.
 
 **Steps.**

@@ -95,7 +95,7 @@ def check_range(addr, length, language_card=False):
 
 def make_packet(seq, addr, data):
     body = bytes([seq & 0xFF, len(data)]) + struct.pack("<H", addr) + data
-    ck = 0
+    ck = SYNC                           # the sync byte counts too: see make_read_packet
     for b in body:
         ck ^= b
     return bytes([SYNC]) + body + bytes([ck])
@@ -105,7 +105,8 @@ def make_read_packet(addr, count):
     """A read request for count bytes (1-256) at addr. It has a write packet's
     shape with no data, and the count where the sequence number goes."""
     body = bytes([count & 0xFF, 0]) + struct.pack("<H", addr)
-    ck = 0
+    ck = READ_SYNC                      # a read differs from an end packet only in its sync byte,
+                                        # so the checksum covers it: a damaged one is refused
     for b in body:
         ck ^= b
     return bytes([READ_SYNC]) + body + bytes([ck])
@@ -127,13 +128,21 @@ def check_read_range(addr, length):
         raise ValueError("$%04X-$%04X would read I/O at $CFFF, which switches off the cards' $C800 ROMs" % (addr, end))
 
 
+class Refused(IOError):
+    """Every try was answered with a NAK: something is listening, but refuses
+    this computer's packets (a receiver from before 4 December 2026, whose
+    checksum doesn't include the sync byte)."""
+
+
 def read_memory(port, addr, length, retries=5):
-    """Read Apple II memory through the receiver; returns the bytes."""
+    """Read Apple II memory through the receiver; returns the bytes. Raises
+    Refused if every try got a NAK, IOError for anything else that failed."""
     check_read_range(addr, length)
     out = bytearray()
     while len(out) < length:
         count = min(length - len(out), 256)
         at = addr + len(out)
+        naks = 0
         for _ in range(retries):
             port.reset_input_buffer()
             port.write(make_read_packet(at, count))
@@ -149,9 +158,12 @@ def read_memory(port, addr, length, retries=5):
                 if len(body) == count + 1 and ck == 0:
                     out += body[:-1]
                     break
+            naks += bool(reply) and reply[0] == NAK
             while port.read(64):        # let a late reply finish, or it would answer the retry
                 pass
         else:
+            if naks == retries:
+                raise Refused("every read of $%04X was refused (NAK)" % at)
             raise IOError("no good reply to a read of $%04X after %d tries; "
                           "is the receiver running, and from a disk built with read support?" % (at, retries))
     return bytes(out)

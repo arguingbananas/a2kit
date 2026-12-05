@@ -100,4 +100,22 @@ ok = run(on_idle=feed_rest)
 print("truncated packet: finished", ok, "| replies", [hex(b) for b in tx], "| data", hex(mem[0x5800]))
 expect(ok and tx == [0x06, 0x06] and mem[0x5800] == 0x22 and mem[0x5801] == 0x22 and mem[0x7000] == 0x42,
        "a truncated packet times out, writes nothing, and the next packet is accepted")
+
+# a read request whose sync byte arrives as $A5 looks like an end packet; the checksum
+# covers the sync byte, so it's refused instead of running the code at the read address
+rx.clear(); tx.clear(); key["v"] = 0
+mem[0x7000] = 0
+mem[0x5800] = 0x60                                      # the end packets below run an RTS there
+hit = bytearray(send.make_read_packet(0x6000, 16)); hit[0] = send.SYNC      # (exec $6000 would set $7000)
+rx.extend(hit); rx.extend(send.make_packet(0, 0x5800, b""))
+mpu.pc = 0x0300; mpu.sp = 0xFF
+ok = run()
+print("read request with a damaged sync: replies", [hex(b) for b in tx], "| ran $6000:", mem[0x7000] == 0x42)
+expect(ok and tx == [0x15, 0x06] and mem[0x7000] == 0, "a read request whose sync byte is damaged is refused, not run as an end packet")
+bad_end = bytearray(send.make_packet(0, 0x6000, b"")); bad_end[0] = send.READ_SYNC
+rx.clear(); tx.clear()
+rx.extend(bad_end); rx.extend(send.make_packet(0, 0x5800, b""))
+mpu.pc = 0x0300; mpu.sp = 0xFF
+ok = run()
+expect(ok and tx == [0x15, 0x06] and mem[0x7000] == 0, "an end packet whose sync byte is damaged is refused, not answered as a read")
 finish("test_receiver")

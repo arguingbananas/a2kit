@@ -44,7 +44,7 @@ class FakeApple(threading.Thread):
                 seq, ln, lo, hi = self.rd(4)
                 data = self.rd(ln) if ln else b""
                 ck = self.rd(1)[0]
-                x = seq ^ ln ^ lo ^ hi
+                x = 0xA5 ^ seq ^ ln ^ lo ^ hi
                 for b in data: x ^= b
                 self.n += 1
                 time.sleep((ln + 7) * CHAR + self.delay)          # line time for packet + reply, plus delay

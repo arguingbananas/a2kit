@@ -187,6 +187,19 @@ said = []
 expect(rxid.check(Silent(), BAUD, out=said.append) is None and "could not identify" in said[0], "no answer to a read: rxid says so and lets the command go on")
 
 
+class Refusing(Silent):
+    """A receiver from before 4 Dec 2026: its checksum leaves out the sync byte, so it NAKs every packet."""
+    def write(self, d): self.pending = b"\x15"
+    def read(self, k=1):
+        out, self.pending = getattr(self, "pending", b""), b""
+        return out
+try:
+    rxid.check(Refusing(), BAUD, out=said.append); msg = ""
+except SystemExit as e:
+    msg = str(e)
+expect("older a2kit" in msg and "a2kit-boot.dsk" in msg, "a receiver that refuses every read: rxid stops and says to boot a new disk (%s)" % msg[:60])
+
+
 class OtherSpeed:
     """The receiver, reachable only at its own speed: at any other, nothing gets through."""
     def __init__(self, m, real, baudrate):

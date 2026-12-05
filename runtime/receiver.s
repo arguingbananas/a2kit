@@ -1,7 +1,7 @@
 ; receiver.s - a2kit serial receiver for the Super Serial Card (6551 ACIA)
 ;
 ; Speaks the packet protocol in tools/send.py:
-;   $A5 seq len addr_lo addr_hi data[len] checksum      (checksum = XOR)
+;   $A5 seq len addr_lo addr_hi data[len] checksum      (checksum = XOR of all, $A5 included)
 ; Replies $06 (ACK) or $15 (NAK) per packet.
 ;
 ; Packets are staged in a buffer and only copied to their destination after
@@ -11,7 +11,7 @@
 ;                       addr  = 0 -> ACK, show HGR page 1, wait for a key
 ; Press any key while idle to quit.
 ;
-; Read request: $A6 count 0 addr_lo addr_hi checksum (count 0 = 256 bytes).
+; Read request: $A6 count 0 addr_lo addr_hi checksum (count 0 = 256 bytes; $A6 included).
 ; Replies ACK, the bytes, then their XOR; or NAK if the checksum is bad.
 ;
 ; Crash report: the receiver points the Monitor's BRK vector at "crash", which
@@ -99,8 +99,8 @@ packet:
         rts                     ; key pressed: quit
 @go:
         sta kind
-        lda #0
-        sta sum
+        sta sum                 ; the sync byte starts the checksum: a read and an end
+                                ; packet differ only in it, so damage to it is caught
         jsr rxb                 ; seq (only a read request uses it)
         bcs packet
         sta seq

@@ -812,7 +812,7 @@ A frame mark that changes page first shows the page the frame before it was draw
 | `$0300–$039A` | The unpacker for packed pictures (155 bytes), while one is unpacked and during a show with more than two pictures; the rest of page 3, to `$03CF`, is free |
 | `$03D0–$03FF` | Vectors: the receiver points BRK (`$03F0–$03F1`) at its crash handler; the reset vector is at `$03F2–$03F4`. Leave the rest alone |
 | `$0400–$07FF` | Text page 1 (`ping` writes the bottom line, `$07D0–$07F7`, and which receiver it found on the line above, `$0750–$0777`) |
-| `$0800–$0969` | Receiver (362 bytes, at either speed; the boot disk has room for 380) |
+| `$0800–$0967` | Receiver (360 bytes, at either speed; the boot disk has room for 380) |
 | `$0980–$09B2` | Boot disk only: the restart loop (`$0980`) and the boot code |
 | `$0A00–$0AFF` | Receiver's packet staging buffer |
 | `$0B00–$0BFF` | Show scene table |
@@ -840,10 +840,10 @@ The boot disk changes nothing else: the Monitor's I/O hooks are reset to the scr
 
 ### 11.3 Upload protocol (`send`, `show send`, `--install`)
 
-Packet from computer: `$A5 seq len addr_lo addr_hi data… checksum`. The checksum is the XOR of every byte after the `$A5`. The Apple II answers `$06` (ACK) or `$15` (NAK). A packet with `len` 0 ends the session; its address is what to run (0 means show hi-res page 1).
+Packet from computer: `$A5 seq len addr_lo addr_hi data… checksum`. The checksum is the XOR of every byte before it, the `$A5` included. The Apple II answers `$06` (ACK) or `$15` (NAK). A packet with `len` 0 ends the session; its address is what to run (0 means show hi-res page 1).
 The receiver holds each packet in a buffer and only copies it into memory after the checksum passes, so a corrupted address can't overwrite anything.
 
-A read request is `$A6 count 0 addr_lo addr_hi checksum`, with the checksum over the four bytes after the `$A6` and a `count` of 0 meaning 256. The Apple II answers `$06`, the bytes, then their XOR, or `$15` if the checksum is bad.
+A read request is `$A6 count 0 addr_lo addr_hi checksum`, with the checksum over the five bytes before it, the `$A6` included, and a `count` of 0 meaning 256. Because the checksum covers the first byte, a damaged one can't turn a read into an end packet (which would run the code at the read's address) or the other way round. Receivers from before 4 December 2026 left that byte out, and refuse every packet from a newer a2kit; it says so when it meets one. The Apple II answers `$06`, the bytes, then their XOR, or `$15` if the checksum is bad.
 
 If a program hits `BRK`, the Monitor saves the registers (PC at `$3A–$3B`; A, X, Y, P and S at `$45–$49`) and the receiver's handler sends `$C3`, sets `$CE` to `$C3`, prints the registers and goes on listening. A key then drops to the Monitor. Starting the receiver again clears `$CE`. The receiver also points the IRQ vector (`$03FE–$03FF`) at the Monitor's own `BRK` path (`$FA4C`), so a stray interrupt is reported the same way. Its saved PC is then the interrupted address itself, not 2 past a `BRK`; zeros around the reported address suggest a real `BRK` into empty memory.
 
