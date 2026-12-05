@@ -181,11 +181,14 @@ def load_frames(path, fps, src_fps, max_seconds):
     out, next_pick = [], 0.0
     try:
         for i, f in enumerate(src):
-            if i + 1e-9 >= next_pick:
+            # output frame k shows the source frame on screen at its time, k * step: so a
+            # source frame is skipped when the source is faster and repeated when it's
+            # slower (--src-fps below --fps)
+            while next_pick < i + 1 - 1e-9 and (limit is None or len(out) < limit):
                 out.append(f)
                 next_pick += step
-                if limit is not None and len(out) >= limit:
-                    break
+            if limit is not None and len(out) >= limit:
+                break
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -651,6 +654,12 @@ class Refill:
                 best = (c, size, last)
         return best if best[1] >= 256 else (0, 0, -1)
 
+    def fresh_end(self, at, end):
+        """Where a fresh block placed at `at` (below `end`) must stop: at the first
+        block a refill has put above it, which a fresh block there would clash with
+        (uploaded before play, then overwritten by that refill's stores)."""
+        return min([max(o[0], at) for o in self.allocs if o[1] > at and o[0] < end] + [end])
+
     def fill(self, frames, at, data, last, i, last_use):
         """Put a block at `at`, for frames i .. last_use, sending its bytes in
         frames last+1 .. i-1."""
@@ -801,8 +810,8 @@ def main():
         sys.exit("--fps must be a whole number from 1 to 60")
     if a.src_fps is not None and a.src_fps <= 0:
         sys.exit("--src-fps must be positive")
-    if a.burst_pages < 1:
-        sys.exit("--burst-pages must be at least 1")
+    if not 1 <= a.burst_pages <= a2hdr.BURST_MAX:
+        sys.exit("--burst-pages must be 1-%d" % a2hdr.BURST_MAX)
     if not a.audio and (a.gain != 1.0 or a.even_out):
         sys.exit("--gain and --even-out apply to the sound, so they need --audio")
     budget = a.budget or int(a.baud / 10 / a.fps * 0.95)
@@ -825,6 +834,9 @@ def main():
                 P, a2hdr.audio_pages_limit(a.language_card),
                 "" if a.language_card else ", or --language-card if you have one in slot 0"))
         B = min(len(imgs), -(-P // max(1, a.burst_pages)))      # number of bursts
+        if P > a2hdr.BURST_MAX * B:     # the player reads a page count of $80 or more as a control byte
+            sys.exit("the sound needs bursts of %d pages over %d frame(s), but a burst holds at most %d; "
+                     "use more frames (a longer clip or a higher --fps) or shorter sound" % (-(-P // B), B, a2hdr.BURST_MAX))
         for i in range(B):
             bursts[(i * len(imgs)) // B] = P // B + (1 if i < P % B else 0)
 
@@ -934,7 +946,7 @@ def main():
                             tgt, mark_ = targets[i + k - 1], 0xFB if p else 0xFE
                             for reg in regions:     # main RAM first; the card when what's left there is too small
                                 at_ = reg[0] + len(reg[2])
-                                limit = min(reg[1] - at_, share)
+                                limit = min((refill.fresh_end(at_, reg[1]) if refill else reg[1]) - at_, share)
                                 if limit > 0 and k == 1:
                                     r_ = preload_frame(pages[p], tgt, budget - (3 if n else 0), mark_, block, rate, at_, limit,
                                                        other=pages[1 - p], copies_in_memory=caps is not None)

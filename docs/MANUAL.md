@@ -323,7 +323,7 @@ The upload takes about 3 seconds more (4.5 with the card). The summary line says
 |---|---|
 | `-o`, `--output FILE` | Output stream (required). Use `.a2v`. |
 | `--fps N` | Playback frames per second, a whole number from 1 to 60 (default 6). Higher fps means fewer bytes per frame. |
-| `--src-fps N` | The frame rate of your *input*, if different (default: same as `--fps`). Example: a folder shot at 24 fps played at 6 fps is `--src-fps 24 --fps 6`, which keeps every 4th frame. |
+| `--src-fps N` | The frame rate of your *input*, if different (default: same as `--fps`). Example: a folder shot at 24 fps played at 6 fps is `--src-fps 24 --fps 6`, which keeps every 4th frame. A slower input has its frames repeated: `--src-fps 5 --fps 10` shows each one twice. |
 | `--baud N` | The link speed used to work out the byte budget: 115200 (default) or 19200 ([2.4](#24-line-speed-115200-or-19200-baud)). |
 | `--budget N` | Set the bytes-per-frame budget directly, overriding the baud-based default. |
 | `--dither ordered` / `atkinson` / `threshold` | `ordered` (default) gives stable dots that don't shimmer between frames and keep the changes small. `atkinson` looks better on stills but flickers in motion. With `--colour`: `threshold` (default) or `atkinson`. |
@@ -337,7 +337,7 @@ The upload takes about 3 seconds more (4.5 with the card). The summary line says
 | `--scrub N` | Re-send N screen bytes every frame in a rotating sweep, which repairs damage after a lost byte (a full sweep takes 8192÷N frames). Off by default; 8–16 is cheap insurance on a shaky link. |
 | `--audio FILE.wav` | Add sound, played in bursts between frames. |
 | `--language-card` | With `--audio`, allow up to about 9 seconds of sound, the last 3 in a [language card](#a2kit-lcprobe); with `--preload`, preload into the card too (12 KB more). Stream the clip with `--language-card` too. |
-| `--burst-pages N` | Length of each sound burst in 64 ms units (default 1). The encoder raises it if there would be more bursts than frames. |
+| `--burst-pages N` | Length of each sound burst in 64 ms units (default 1, at most 127). The encoder raises it if there would be more bursts than frames; a clip whose sound would need bursts longer than 127 units (8.1 s) is refused: use more frames or shorter sound. |
 | `--gain N` | Only with `--audio`. Volume multiplier, as in [`a2kit audio`](#4-a2kit-audio) (default 1.0). Values above 1 clip. |
 | `--even-out` | Only with `--audio`. Even out the sound's volume, as in [`a2kit audio`](#4-a2kit-audio); use it for narration, not for effects or music. |
 | `--preview FILE.gif` | Also write an animated GIF of the screen as the player leaves it after each frame (with `--flip`, the page on screen while each frame is drawn), at the speed the clip plays: each frame lasts 1/fps, plus any sound burst after it. For the sound, use [`a2kit audio --preview`](#4-a2kit-audio). |

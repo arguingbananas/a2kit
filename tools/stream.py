@@ -49,7 +49,8 @@ def plan_stream(frames, fps, baud, margin=BURST_MARGIN, quiet_for_bursts=True, m
 
     Returns (schedule, total) where schedule is a list of (send_time, bytes,
     kind) with kind "preamble", "frame", "rest" (more of a frame, after the
-    line went quiet for a fast block or a vertical-blank wait) or "end", and
+    line went quiet for a fast block or a vertical-blank wait; empty when a
+    frame ends with that quiet time, to mark where it ends) or "end", and
     total is when the last byte has arrived. The model: bytes cross the line at
     baud/10 per second; a frame is due at i/fps (shifted by the audio played
     so far) but can't start before the line is free; inside a frame the line
@@ -73,6 +74,10 @@ def plan_stream(frames, fps, baud, margin=BURST_MARGIN, quiet_for_bursts=True, m
                 kind = "rest"
             t += (idx - prev) * byte_t + wait
             prev = idx
+        if cuts and cuts[-1][0] == len(f) and cuts[-1][1] > 0:
+            # the frame ends with the player drawing from memory: an empty piece marks the
+            # end of that quiet time, so send_times keeps it whole even if this frame went late
+            sched.append((t, b"", "rest"))
         line_free = t
         pages = a2hdr.frame_audio_pages(f)
         if pages and quiet_for_bursts:

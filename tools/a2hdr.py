@@ -70,6 +70,7 @@ CARD_START = 0xD000
 CARD_END = 0xFF00               # exclusive
 AUDIO_PAGES = (AUDIO_MAIN_END - AUDIO_START) // 256
 AUDIO_PAGES_CARD = AUDIO_PAGES + (CARD_END - CARD_START) // 256
+BURST_MAX = 127                     # pages in one sound burst: the player reads $80 and up as a control byte
 
 
 def audio_pages_limit(language_card=False):

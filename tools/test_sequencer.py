@@ -162,4 +162,8 @@ try:
     expect(False, "pictures that don't fit below $C000 are refused")
 except ValueError as e:
     expect("scene 6: picture doesn't fit below $C000" in str(e), "pictures that don't fit below $C000 are refused (%s)" % e)
+# a play of 0 pages (show never writes one; a hand-made table might) plays nothing, not all 64K
+plan = [(a2kit.TABLE_ADDR, a2kit.entry(a2kit.OP_PLAY, 0, 0x60, 0) + a2kit.entry(a2kit.OP_END), "a play of 0 pages")]
+log0, edges0, _, _ = make()
+expect(edges0 == [] and "page2" not in [n for n, _ in log0], "a play of 0 pages plays nothing and touches no switches (sound edges: %d)" % len(edges0))
 finish("test_sequencer")

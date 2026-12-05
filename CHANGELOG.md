@@ -7,6 +7,19 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+- `video --src-fps` lower than `--fps` now repeats frames, so the clip plays at
+  its real speed: before, it played too fast and the sound drifted.
+- `video --refill`: a preloaded block is no longer placed in memory a refill has
+  already claimed, where the refill's bytes overwrote it during play.
+- `stream`: after a frame that ends drawing a preloaded block, the next frame
+  waits for the drawing to finish even when the computer sends late, so its
+  bytes aren't lost.
+- `send --addr` sends a picture plain instead of packed when it would land on
+  the packed copy or the unpacker, which garbled it.
+- `video --audio`: a sound burst holds at most 127 pages; `--burst-pages` over
+  127, or sound needing longer bursts than the frames allow, is refused instead
+  of making a clip whose sound the player drops.
+- The show sequencer skips a play of 0 pages instead of playing all of memory.
 - `lcprobe --no-wait`: the test program goes back to the receiver by itself
   after its report instead of waiting for a key, for unattended tests.
 - Pillow 13.0 or newer is now required (it was 10.1): older versions have
