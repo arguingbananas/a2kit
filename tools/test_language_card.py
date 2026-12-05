@@ -526,6 +526,20 @@ expect(stores and any(a_ >= a2hdr.CARD_START for a_, _d in stores) and any(a_ < 
        "with too little memory, --refill sends later blocks into main RAM and the card during play")
 expect(over == 0 and bytes(last) in pg, "a refilled clip plays on the host's schedule with no overruns, to its last frame exactly")
 expect(not m.write_ram and not m.read_ram, "after a refilled clip, the card is neither read nor written")
+# a refill may use memory past the fresh blocks; a fresh block placed later stops short of it
+# (else it would be uploaded before play, then overwritten by the refill's stores)
+rf = videoconv.Refill([(0x6000, 0xC000)], 600, 11520)
+rf.fresh(0x6000, bytes(0x400), 3)                       # $6000-$63FF, drawn up to frame 3
+rf.avail = [0] * 4 + [592] * 8                          # spare time in frames 4-11
+at_, size, last = rf.place(12, 1 << 20)
+rf.fill([b""] * 12, at_, bytes(size), last, 12, 12)
+expect(at_ + size > 0x6400 and rf.fresh_end(0x6400, 0xC000) == max(at_, 0x6400) and rf.fresh_end(at_ + size, 0xC000) == 0xC000,
+       "refill: a block at $%04X-$%04X; fresh blocks from $6400 stop at $%04X" % (at_, at_ + size - 1, rf.fresh_end(0x6400, 0xC000)))
+rf = videoconv.Refill([(0x6000, 0xC000)], 600, 11520)  # one that starts in the fresh blocks and runs past them
+rf.fresh(0x6000, bytes(0x400), 3)
+rf.avail = [0] * 4 + [592] * 8
+rf.fill([b""] * 12, 0x6000, bytes(0x800), 3, 12, 12)
+expect(rf.fresh_end(0x6400, 0xC000) == 0x6400, "refill: no fresh block goes where a refill over $6000-$67FF reaches")
 
 # ---------------------------------------------------------------- the host's bookkeeping
 pieces = a2hdr.audio_pieces(0, bytes(a2hdr.AUDIO_PAGES_CARD * 256))

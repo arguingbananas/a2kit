@@ -97,6 +97,12 @@ p, plain, packed_t = pack.plan(cases["random"], 0x2000)
 expect(p is None, "random bytes go plain")
 p, _, _ = pack.plan(cases["colour"], 0x2000, baud=19200)
 expect(p is not None, "the colour picture packs at 19200 baud, where the line is slower")
+lp = pack.pack(cases["logo"])
+for dest in (0x5000, pack.BUFFER, pack.BUFFER + len(lp) - 1, 0x0200):
+    expect(pack.plan(cases["logo"], dest)[0] is None,
+           "a picture sent to $%04X goes plain: it would land on the packed bytes or the unpacker" % dest)
+expect(pack.plan(cases["logo"], pack.BUFFER + len(lp))[0] is not None and pack.plan(cases["logo"], 0x4000)[0] is not None,
+       "pictures clear of the packed bytes still pack")
 
 
 class FakeSender:

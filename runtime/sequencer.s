@@ -93,8 +93,9 @@ do_play:
         sta aptr+1
         lda table+3,y
         sta apages
+        beq @none               ; no pages: splay would play 256 (all of memory)
         jsr splay
-        jmp adv
+@none:  jmp adv
 
 do_load:
         lda table+2,y           ; source

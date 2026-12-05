@@ -807,5 +807,39 @@ for late_k in range(1, 12):
         at.sent(t); clock, line_end = t, start + len(data) * bt
     drift = max(drift, start - sched[59][0])
 print("host running 4 ms late on one piece: quiet gaps kept whole: %s; the last of 60 pieces goes %.1f ms late" % (kept, drift * 1000))
+# a frame that ends drawing from memory (the whole picture fitted there, so nothing follows
+# the op): the next frame waits out that drawing even when the frame itself went late
+k_, end_ = next((k, e) for k, f in enumerate(lfr) for kind, _v, e in a2hdr.walk_ops(f) if kind == "preload")
+two = [lfr[k_][:end_], b"\xFE"]
+mem_ = bytearray(lmem)
+for f in lfr[:k_]:
+    a2hdr.frame_waits(f, 1, mem_)                       # (any store ops before it)
+cuts, _ = a2hdr.frame_waits(two[0], 1, bytearray(mem_))
+wait = cuts[-1][1] if cuts and cuts[-1][0] == len(two[0]) else 0
+s2, _ = host.plan_stream(two, 1000, FAST, mem=bytearray(mem_))     # (the second frame due at once)
+clock, line_end, frame_end, start = 0.0, 0.0, 0.0, 0.0
+for j, (_when, data, at) in enumerate(host.send_times(s2, FAST)):
+    t = max(at(0.0) + (0.004 if s2[j][2] == "frame" and j < 3 else 0), clock)     # the first frame goes 4 ms late
+    start = max(t, line_end)
+    if s2[j][2] == "frame" and data == two[1]:
+        break
+    if data:                                            # (the empty piece only marks the quiet time)
+        frame_end = max(frame_end, start + len(data) * bt)
+    at.sent(t); clock, line_end = t, start + len(data) * bt
+print("a frame ending in a preloaded draw (%.2f ms): the next frame starts %.2f ms after it, the frame having gone 4 ms late" % (
+    wait * 1000, (start - frame_end) * 1000))
+expect(wait > 0 and start >= frame_end + wait - 1e-9,
+       "stream: after a frame that ends drawing from memory, a late host still leaves the player that time")
 expect(kept and drift < 0.004, "stream: a late piece never shortens the quiet gap after it, and the lateness doesn't pile up")
+
+# --src-fps: each output frame is the source frame on screen at its time
+SR = os.path.join(tmp, "rate"); os.makedirs(SR)
+for i in range(6):
+    Image.new("RGB", (8, 8), (i * 40, 0, 0)).save(os.path.join(SR, "f%d.png" % i))
+def picked(fps, src_fps, max_seconds=None):
+    return [f.getpixel((0, 0))[0] // 40 for f in videoconv.load_frames(SR, fps, src_fps, max_seconds)]
+for fps, src, want in ((10, 5, [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]), (5, 5, [0, 1, 2, 3, 4, 5]),
+                       (2, 6, [0, 3]), (4, 6, [0, 1, 3, 4]), (15, 5, [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5])):
+    expect(picked(fps, src) == want, "--src-fps %d --fps %d: frames %s" % (src, fps, picked(fps, src)))
+expect(picked(10, 5, 0.5) == [0, 0, 1, 1, 2], "--src-fps below --fps stops at --max-seconds")
 finish("test_video")

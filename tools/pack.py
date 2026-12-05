@@ -173,6 +173,9 @@ def plan(data, dest, baud=a2hdr.DEFAULT_BAUD):
     packed = pack(data)
     if BUFFER + len(packed) > 0xC000:
         return None, plain, None
+    for lo, n in ((BUFFER, len(packed)), (UNPACKER_ADDR, len(unpacker_bin()))):
+        if dest < lo + n and lo < dest + len(data):
+            return None, plain, None    # the picture would land on the packed bytes or the unpacker
     t = (send.upload_seconds([len(unpacker_bin()), len(packed)], baud)
          + unpack_seconds(len(data), packed) + SESSION_SECONDS)
     return (packed if t < plain else None), plain, t
