@@ -12,7 +12,9 @@ computer's receiver.bin (or receiver-19200.bin at 19200 baud), then:
   - if the receiver doesn't answer at this speed but does at the other one,
     stops with the --baud to use;
   - if it doesn't answer a read at all (no receiver, or a disk from before
-    memory reads existed), says so and lets the command go on.
+    memory reads existed), says so and lets the command go on;
+  - if it refuses every read (a receiver from before the sync byte joined
+    the checksum, 4 December 2026), stops and says to boot a new disk.
 
 The banner on the Apple II is just A2KIT, so this is where the speed and build
 show up. It costs one read of about 360 bytes, a fraction of a second.
@@ -45,11 +47,14 @@ def apple_text(msg):
 def identify(port, baud):
     """'same' if the receiver in memory is this computer's build for this speed,
     the other speed (an int) if it's this computer's build for that one, 'other'
-    if it's neither, None if nothing answered a read. (On a real line the wrong
+    if it's neither, 'refused' if every read got a NAK (an older receiver),
+    None if nothing answered a read. (On a real line the wrong
     speed answers nothing; through an emulator's pseudo-terminal it does.)"""
     code = build_code(baud)
     try:
         now = send.read_memory(port, RECEIVER, len(code), retries=RETRIES)
+    except send.Refused:
+        return "refused"
     except IOError:
         return None
     if now == code:
@@ -83,6 +88,10 @@ def check(port, baud=a2hdr.DEFAULT_BAUD, screen=True, out=_stderr):
         out("could not identify the receiver: it didn't answer a memory read (is it running, "
             "and from a disk built with read support?); going on")
         return None
+    if found == "refused":
+        raise SystemExit("the receiver refuses this computer's packets: it is from an older a2kit (before "
+                         "4 December 2026, when the packet checksum changed). Boot the a2kit-boot.dsk from "
+                         "this a2kit (a2kit ramload can't replace an old receiver)")
     if isinstance(found, int):
         raise SystemExit("the receiver is the %d baud one, not %d: use --baud %d, or boot the %d disk"
                          % (found, baud, found, baud))

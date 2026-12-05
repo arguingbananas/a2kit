@@ -7,6 +7,12 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+- **New boot disk needed.** The packet checksum now includes the sync byte, so
+  a damaged byte can no longer turn a memory read into an end packet that runs
+  the code at the read address (or an end packet into a read). Receivers from
+  before this change refuse every packet: boot the new `a2kit-boot.dsk` (or
+  `a2kit-boot-19200.dsk`); `ramload` can't replace an old receiver. a2kit says so
+  when it meets one, instead of failing later. The receiver is 2 bytes smaller.
 - `video --src-fps` lower than `--fps` now repeats frames, so the clip plays at
   its real speed: before, it played too fast and the sound drifted.
 - `video --refill`: a preloaded block is no longer placed in memory a refill has
