@@ -166,12 +166,16 @@ You need no Apple II at all to convert files and look at previews.
 
 ## 3. Install, step by step
 
-### Step 1. Unpack
+### Step 1. Download
+
+With git:
 
 ```bash
-tar xzf a2kit-starter.tar.gz
+git clone https://github.com/arguingbananas/a2kit.git
 cd a2kit
 ```
+
+Without git: download the source ZIP of the latest release from <https://github.com/arguingbananas/a2kit/releases>, unpack it, and `cd` into the folder it makes. The release also has the boot disks on their own, for copying to a Floppy Emu or similar.
 
 ### Step 2. Python 3.11 or newer
 
@@ -260,7 +264,7 @@ mkdir -p out
 ./a2kit image examples/logo.png -o out/logo.a2b --preview out/logo_preview.png
 ```
 
-Open `out/logo_preview.png`. If you see the title card as black-and-white dots, the install is working. To run everything, `./a2kit test` (needs the cc65, make and `py65` items; takes under a minute).
+Open `out/logo_preview.png`. If you see the title card as black-and-white dots, the install is working. To run everything, `./a2kit test` (needs the cc65, make and `py65` items; about 15 minutes on an older desktop).
 
 ## 4. Connect the Apple II
 

@@ -41,10 +41,11 @@ Starter assets are in [`examples/`](examples/).
 On Linux or macOS (Windows: see the [Installation Guide](docs/INSTALL.md)):
 
 ```bash
+git clone https://github.com/arguingbananas/a2kit.git && cd a2kit
 python3 -m venv .venv && source .venv/bin/activate   # a virtual environment, which recent Linux Pythons require
 python3 -m pip install -r requirements.txt      # pillow, numpy, pyserial (Python 3.11+)
 ./a2kit doctor                                  # checks the install
-./a2kit image examples/logo.png -o logo.a2b --preview logo_preview.png
+mkdir -p out && ./a2kit image examples/logo.png -o out/logo.a2b --preview out/logo_preview.png
 ```
 
 | Command | Does |

@@ -7,6 +7,8 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+## 2.0.0 (5 December 2026)
+
 - **New boot disk needed.** The packet checksum now includes the sync byte, so
   a damaged byte can no longer turn a memory read into an end packet that runs
   the code at the read address (or an end packet into a read). Receivers from
@@ -37,6 +39,8 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 - `stream` on a `.a2v` file that was cut short says so, instead of failing with
   a Python error.
 - Manual: `lcprobe` uses `$1200–$14A5`, not `$1200–$12A5`.
+- README and Installation Guide: how to download a2kit (git clone or a release
+  ZIP); the quick start writes into `out/`.
 - Pillow 13.0 or newer is now required (it was 10.1): older versions have
   known security problems that 13.0 fixes.
 - The User Manual PDF's link to the changelog works: it pointed at a file on
