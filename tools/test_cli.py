@@ -166,6 +166,13 @@ pl = a2hdr.parse_preload(open(P("pl.a2v"), "rb").read()) if r.returncode == 0 el
 check("video --flip --preload stores the preloaded blocks", r.returncode == 0 and pl and pl[0] == 0x6000 and len(pl[1]) > 0, r.stderr[-200:])
 r = run("stream", "pl.a2v", "--port", "/dev/null")
 check("stream refuses a preloaded clip without --install", r.returncode != 0 and "--install" in r.stderr, r.stderr[-200:])
+_pl = open(P("pl.a2v"), "rb").read()
+_cuts = (a2hdr.HDR_SIZE + 2, a2hdr.HDR_SIZE + 4, len(_pl) // 2, len(_pl) - 1)    # in a frame's length, a frame, the preload
+for _i, _cut in enumerate(_cuts):
+    open(P("cut%d.a2v" % _i), "wb").write(_pl[:_cut])
+    r = run("stream", "cut%d.a2v" % _i, "--port", "/dev/null", "--install")
+    check("stream: a .a2v cut short at byte %d of %d is refused with a clear message" % (_cut, len(_pl)),
+          r.returncode == 1 and "cut short" in r.stderr and "Traceback" not in r.stderr, r.stderr[-300:])
 r = run("video", "frames", "-o", "pl2.a2v", "--fps", "6", "--preload")
 check("video --preload needs --flip", r.returncode != 0 and "--flip" in r.stderr, r.stderr[-200:])
 r = run("video", "frames", "-o", "pl3.a2v", "--fps", "6", "--flip", "--refill")

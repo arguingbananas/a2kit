@@ -104,6 +104,9 @@ check("the shipped a2kit-boot.dsk matches a freshly made one", os.path.exists(bo
 _boot = open(os.path.join(ROOT, "boot.bin"), "rb").read()
 restart = _boot[0x180:_boot.index(bytes([0x4C, 0x69, 0xFF]), 0x180) + 3]      # up to JMP MONZ
 check("the manual's restart-loop bytes match boot.bin", "0980:" + " ".join("%02X" % b for b in restart) in manual)
+_lc_end = 0x1200 + os.path.getsize(os.path.join(ROOT, "lcprobe.bin")) - 1
+check("the manual's lcprobe range matches lcprobe.bin ($1200-$%04X)" % _lc_end,
+      manual.count("`$1200–$%04X`" % _lc_end) == 2)
 req = open(os.path.join(ROOT, "requirements.txt")).read().lower()
 check("requirements.txt lists pillow, numpy and pyserial", all(p_ in req for p_ in ("pillow", "numpy", "pyserial")))
 check("requirements-dev.txt adds py65 on top of requirements.txt", "py65" in open(os.path.join(ROOT, "requirements-dev.txt")).read() and "-r requirements.txt" in open(os.path.join(ROOT, "requirements-dev.txt")).read())

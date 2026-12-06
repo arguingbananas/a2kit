@@ -110,3 +110,5 @@ git ignores it.
 ## License
 
 MIT; see [LICENSE](LICENSE). The boot disk contains only a2kit's own code (no Apple DOS or ROM), and the example pictures and sounds are generated from scratch by `examples/make_examples.py` (the recording at the top is one of them, filmed off the Apple II), so everything here can be shared under the same terms.
+
+Apple, Apple II and Apple IIe are trademarks of Apple Inc. a2kit is an independent project, not affiliated with or endorsed by Apple.

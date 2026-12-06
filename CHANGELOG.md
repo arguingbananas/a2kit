@@ -27,7 +27,16 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
   of making a clip whose sound the player drops.
 - The show sequencer skips a play of 0 pages instead of playing all of memory.
 - `lcprobe --no-wait`: the test program goes back to the receiver by itself
-  after its report instead of waiting for a key, for unattended tests.
+  after its report instead of waiting for a key, for unattended tests. The
+  setting now goes out with the program in one upload, and lcprobe refuses a
+  `lcprobe.bin` whose layout it doesn't recognise instead of patching a code byte.
+- `send --exec` (and shows and videos, which run their players the same way)
+  no longer runs the code twice when the Apple II's reply to the end of the
+  upload is lost and the code has already returned. a2kit leaves a marker byte
+  at the bottom-right of the text screen (`$07F7`) for this.
+- `stream` on a `.a2v` file that was cut short says so, instead of failing with
+  a Python error.
+- Manual: `lcprobe` uses `$1200–$14A5`, not `$1200–$12A5`.
 - Pillow 13.0 or newer is now required (it was 10.1): older versions have
   known security problems that 13.0 fixes.
 - The User Manual PDF's link to the changelog works: it pointed at a file on

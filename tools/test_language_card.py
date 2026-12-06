@@ -106,11 +106,17 @@ def binary(name):
 
 
 # ---------------------------------------------------------------- 1. the probe
+class WaitedForKey(Exception):
+    pass
+
+
 def probe(nowait=False, **kw):
     m = Machine(**kw)
     tx, key = [], {"at": None, "hit": False}
 
     def kbd(a):
+        if nowait:
+            raise WaitedForKey()                 # stop at once rather than spin to the runaway limit
         if key["at"] is None and bytes(tx).endswith(lcprobe.END_MARK):
             key["at"] = m.mpu.processorCycles + 1000
         return 0xC1 if key["at"] is not None and m.mpu.processorCycles >= key["at"] and not key["hit"] else 0
@@ -123,11 +129,11 @@ def probe(nowait=False, **kw):
     m.mem.subscribe_to_write([ACIA_D], lambda a, v: (tx.append(v), None)[1])
     m.mem.subscribe_to_read([0xC000], kbd)
     m.mem.subscribe_to_read([0xC010], strobe)
-    m.load(lcprobe.PROBE_ADDR, binary("lcprobe.bin"))
-    if nowait:
-        m.load(lcprobe.NOWAIT_ADDR, [1])
-        key["at"] = float("inf")                 # nobody presses a key
-    m.run(lcprobe.PROBE_ADDR)
+    m.load(lcprobe.PROBE_ADDR, lcprobe.program(binary("lcprobe.bin"), nowait))   # as lcprobe.py uploads it
+    try:
+        m.run(lcprobe.PROBE_ADDR)
+    except WaitedForKey:
+        m.waited = True
     return bytes(tx).decode().replace("\r", "\n"), m
 
 
@@ -144,10 +150,38 @@ for name, kw, good, want in (
     expect(m.mpu.sp == 0xFF and not m.mpu.p & m.mpu.CARRY, "probe, %s: returns cleanly, carry clear" % name)
 for name, kw, good in (("good card", {}, True), ("no card", {"card": False}, False)):
     text, m = probe(nowait=True, **kw)
+    expect(not getattr(m, "waited", False), "probe --no-wait, %s: never reads the keyboard" % name)
     expect(text.strip().endswith("DONE") and "ANY KEY" not in text and (lcprobe.GOOD in text) == good,
            "probe --no-wait, %s: reports, ends with DONE, waits for no key" % name)
     expect(not m.read_ram and not m.write_ram and m.mpu.sp == 0xFF and not m.mpu.p & m.mpu.CARRY,
            "probe --no-wait, %s: ROM back, returns cleanly, carry clear" % name)
+code = binary("lcprobe.bin")
+expect(code[0] == 0x4C and code[lcprobe.NOWAIT_OFFSET] == 0 and lcprobe.program(code, True)[lcprobe.NOWAIT_OFFSET] == 1
+       and lcprobe.program(code, True)[:3] + lcprobe.program(code, True)[4:] == code[:3] + code[4:],
+       "lcprobe.program: --no-wait changes only the nowait byte after the JMP")
+for bad in (b"\xA9\x00\x00\x00", code[:3] + b"\x01" + code[4:], b"\x4C"):
+    try:
+        lcprobe.program(bad, True)
+        expect(False, "lcprobe.program refuses a binary without JMP + nowait byte")
+    except ValueError:
+        expect(True, "lcprobe.program refuses a binary without JMP + nowait byte")
+
+
+class Port:
+    def __init__(self, data):
+        self.data = data
+
+    def read(self, n):
+        out, self.data = self.data[:n], self.data[n:]
+        return out
+
+
+clock = iter(range(1000)).__next__
+stale = lcprobe.END_MARK + b"RESULT: 16K GOOD\r" + lcprobe.DONE_MARK
+expect(lcprobe.read_result(Port(stale), no_wait=True, clock=clock).endswith("DONE"),
+       "read_result --no-wait: a stray ANY KEY doesn't end the report early")
+expect(lcprobe.read_result(Port(b"RESULT\r" + lcprobe.DONE_MARK + b"MORE\r" + lcprobe.END_MARK), clock=clock).endswith("ANY KEY"),
+       "read_result: waits for ANY KEY without --no-wait")
 
 
 # ---------------------------------------------------------------- 2. the receiver

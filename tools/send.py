@@ -59,6 +59,13 @@ PROTECTED = ((0x0000, 0x01FF, "zero page and stack"),
              (0xC000, 0xFFFF, "I/O and ROM"))
 
 
+# Before an end packet that runs code, the sender puts this byte at the bottom-right of
+# the text screen. The boot disk's restart loop clears the screen when a program returns,
+# so after a lost reply the byte tells "never arrived" (still there: resend) from
+# "ran and came back" (gone: don't run it twice). $E0 shows as a space on a II or II+.
+RAN_MARK_ADDR = 0x07F7
+RAN_MARK = 0xE0
+
 TURNAROUND = 0.0025     # seconds per packet the port and program add (2.2 ms measured on a built-in 16550)
 
 
@@ -212,8 +219,14 @@ class Sender:
         it. So after silence, a one-byte read asks whether the receiver is still
         listening (the end packet never arrived): if it answers, resend; if not, the
         program started and only the reply was lost. The read's bytes contain no $FE,
-        so a video player that has started ignores them. probe=False skips the read
-        for programs that talk back on the line themselves (lcprobe)."""
+        so a video player that has started ignores them. A program that has already
+        returned has the receiver listening again, though, so for code (exec_addr not 0)
+        a marker byte on the text screen, which the restart loop clears, tells the two
+        apart: if it's gone, the program ran and isn't sent again. probe=False skips the
+        read for programs that talk back on the line themselves (lcprobe)."""
+        mark = probe and exec_addr != 0
+        if mark:
+            self._send_packet(RAN_MARK_ADDR, bytes([RAN_MARK]))
         pkt = make_packet(self.seq, exec_addr, b"")
         for _ in range(self.retries):
             self.port.reset_input_buffer()
@@ -227,7 +240,17 @@ class Sender:
                 continue                        # damaged on the way: the receiver is still listening
             if not (probe and self.receiver_listening()):
                 return False
+            if mark and not self.mark_still_there():
+                return False                    # it ran (and came back): only the ACK was lost
         raise IOError("no ACK after %d tries (seq %d, end of session, run $%04X)" % (self.retries, self.seq, exec_addr))
+
+    def mark_still_there(self):
+        """True if the marker finish() put on the text screen is still there. A failed read
+        counts as gone: better a program that didn't run than one that ran twice."""
+        try:
+            return read_memory(self.port, RAN_MARK_ADDR, 1, retries=2) == bytes([RAN_MARK])
+        except IOError:
+            return False
 
     def receiver_listening(self):
         """True if the receiver answers a one-byte read of $0800 (its own first byte)."""

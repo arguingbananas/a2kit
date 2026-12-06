@@ -119,15 +119,24 @@ def parse_stream(data):
         raise ValueError("not an a2kit video file")
     fps = data[HDR_SIZE]
     frames, pos = [], HDR_SIZE + 1
-    for _ in range(nframes):
-        (n,) = struct.unpack_from("<H", data, pos)
-        frames.append(data[pos + 2:pos + 2 + n])
-        pos += 2 + n
+    for i in range(nframes):
+        frames.append(_piece(data, pos, 2, "frame %d of %d" % (i + 1, nframes)))
+        pos += 2 + len(frames[-1])
     audio = b""
     if data[pos:pos + 2] == b"AU":
-        (n,) = struct.unpack_from("<H", data, pos + 2)
-        audio = data[pos + 4:pos + 4 + n]
+        audio = _piece(data, pos + 2, 2, "the sound")
     return fps, frames, audio
+
+
+def _piece(data, pos, head, what):
+    """The bytes counted by the u16 length at pos (after `head` more header bytes there,
+    the length being the last two); ValueError if the file ends first."""
+    if pos + head > len(data):
+        raise ValueError("file cut short: it ends in %s's header" % what)
+    (n,) = struct.unpack_from("<H", data, pos + head - 2)
+    if pos + head + n > len(data):
+        raise ValueError("file cut short: %s needs %d bytes, %d are left" % (what, n, len(data) - pos - head))
+    return data[pos + head:pos + head + n]
 
 
 def parse_preload(data):
@@ -137,8 +146,8 @@ def parse_preload(data):
     pos = HDR_SIZE + 1 + sum(2 + len(f) for f in frames) + (4 + len(audio) if audio else 0)
     if data[pos:pos + 2] != b"PL":
         return None
-    addr, n = struct.unpack_from("<HH", data, pos + 2)
-    return addr, data[pos + 6:pos + 6 + n]
+    piece = _piece(data, pos + 2, 4, "the preloaded blocks")
+    return struct.unpack_from("<H", data, pos + 2)[0], piece
 
 
 def preload_mem(pre):

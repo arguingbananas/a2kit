@@ -8,7 +8,7 @@
   a2kit send   FILE --port DEV       upload one block through the receiver
   a2kit stream OUT.a2v --port DEV    play a video stream
   a2kit ping   --port DEV            check the serial link and measure its speed
-  a2kit lcprobe --port DEV           test a language card (16K of extra RAM) in slot 0
+  a2kit lcprobe --port DEV [--no-wait] test a language card (16K of extra RAM) in slot 0
   a2kit peek   ADDR [LEN] --port DEV read Apple II memory over the link
   a2kit crash  --port DEV [--watch]  report a crash, or wait for one and log it
   a2kit canary --port DEV            fill free RAM with a pattern and log any change

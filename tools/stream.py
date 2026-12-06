@@ -151,8 +151,11 @@ def main():
     a = ap.parse_args()
 
     raw = open(a.file, "rb").read()
-    fps, frames, audio = a2hdr.parse_stream(raw)
-    pre = a2hdr.parse_preload(raw)
+    try:
+        fps, frames, audio = a2hdr.parse_stream(raw)
+        pre = a2hdr.parse_preload(raw)
+    except ValueError as e:
+        sys.exit("%s: %s" % (a.file, e))
     if fps < 1:
         sys.exit("%s: bad frame rate in file" % a.file)
     if audio and not a.install:
