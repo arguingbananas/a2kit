@@ -7,6 +7,9 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+- Releases on GitHub are now immutable (from 2.0.1): the tag and the boot disks attached to a
+  release can't be changed after publishing, and the notes list their SHA-256 checksums.
+
 ## 2.0.0 (5 December 2026)
 
 - **New boot disk needed.** The packet checksum now includes the sync byte, so

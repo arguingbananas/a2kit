@@ -83,6 +83,17 @@ To release, rename *Unreleased* to the new version and date, start a fresh *Unre
 - the first (**2**.0.0) when something that worked before needs changing: a file format, an option, or a
   new receiver that old disks can't stand in for.
 
+Releases on GitHub are immutable from 2.0.1 on: once published, the tag and the attached files can't
+be changed or deleted (the title and notes still can). So after the release PR is merged, tag the
+merge commit and publish in this order:
+
+1. Create the release as a **draft** for the new tag, with the CHANGELOG section as its notes.
+2. Attach `a2kit-boot.dsk` and `a2kit-boot-19200.dsk` from `main`, and add their SHA-256 checksums
+   to the notes.
+3. Download the attached files and check them against `main` before you press **Publish**.
+
+A wrong file after publishing can't be replaced: fix it in a new version.
+
 ## Security
 
 Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md). Never
