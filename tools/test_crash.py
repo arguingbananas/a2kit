@@ -257,8 +257,28 @@ for lose in ("reply", "packet"):
         expect(got is False and m.mem[0x7000] == 0x42 and p.ends == 1 and p.reads == 1,
                "a lost reply to the end packet: the program ran, nothing was resent, and finish says it probably started")
     else:
-        expect(got is True and m.mem[0x7000] == 0x42 and p.ends == 2 and p.reads == 1,
-               "a lost end packet: the receiver answers the check, so the end packet is resent and the program runs")
+        expect(got is True and m.mem[0x7000] == 0x42 and p.ends == 2 and p.reads == 2,
+               "a lost end packet: the receiver answers the check and the marker is still there, so the end packet is resent and the program runs")
+def returning_program():
+    """A program that counts its runs and returns with carry clear, under a restart loop
+    that clears the screen (HOME, modelled as clearing the marker's byte) and listens again."""
+    m = idle(); m.tx.clear()
+    for i, b in enumerate([0xEE, 0x00, 0x70, 0x18, 0x60]):          # INC $7000 / CLC / RTS
+        m.mem[0x6000 + i] = b
+    for i, b in enumerate([0x20, 0x00, 0x08, 0xB0, 0x06, 0x20, 0x58, 0xFC, 0x4C, 0x00, 0x03, 0x00]):
+        # JSR $0800 (the receiver is already in it, called from here) / BCS to BRK / JSR HOME / JMP $0300 / BRK
+        m.mem[0x0300 + i] = b
+    for i, b in enumerate([0xA9, 0xA0, 0x8D, send.RAN_MARK_ADDR & 0xFF, send.RAN_MARK_ADDR >> 8, 0x60]):
+        m.mem[0xFC58 + i] = b
+    m.mem[0x7000] = 0
+    return m
+for lose in ("reply", "packet"):
+    m = returning_program(); p = Lossy(m, lose); m.timeout = 60_000
+    got = send.Sender(p).finish(0x6000)
+    m.step(20000)
+    expect(m.mem[0x7000] == 1, "a program that returns, lost %s: it ran exactly once (%d)" % (lose, m.mem[0x7000]))
+    expect(p.ends == (1 if lose == "reply" else 2) and got is (lose == "packet"),
+           "a program that returns, lost %s: %s" % (lose, "not resent, finish says it probably started" if lose == "reply" else "resent once"))
 m = started_program(); p = Lossy(m, "reply"); m.timeout = 60_000
 expect(send.Sender(p).finish(0x6000, probe=False) is False and p.reads == 0 and p.ends == 1,
        "with probe=False (lcprobe, ramload) there is no read: finish just says it probably started")

@@ -7,6 +7,9 @@ repository's **Security** tab and choose **Report a vulnerability**
 (<https://github.com/arguingbananas/a2kit/security/advisories/new>). Include what you
 found, how to reproduce it, and which commit or version you used.
 
+a2kit is maintained by one person in their spare time. You'll get a first reply within
+14 days, and a fix or a plan for one once the problem is understood.
+
 ## Scope
 
 a2kit is a set of local command-line tools. It opens no network ports and makes no

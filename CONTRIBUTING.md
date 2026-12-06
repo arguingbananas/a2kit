@@ -26,7 +26,9 @@ with Chrome or Chromium to rebuild the PDF docs. See the
 
 Tests never need an Apple II: they use a 6502 simulator, fake serial ports and
 pseudo-terminals. Anything tried on real hardware goes in the Installation Guide's
-*Tested setup* section.
+*Tested setup* section. A bug fix comes with a test that fails without it, and a new
+feature with tests for what it does; a PR that changes behaviour without a test needs
+to say why.
 
 GitHub runs the same checks on every pull request and every push to `main`
 (`.github/workflows/test.yml`), on Python 3.11, 3.12, 3.13 and 3.14: `doctor`, `make lint`, a clean

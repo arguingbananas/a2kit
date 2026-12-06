@@ -438,7 +438,7 @@ Each `[[scene]]` has exactly one of `image`, `audio` or `wait`, and only the key
 | `--port PORT` | Serial port (required), e.g. `/dev/ttyUSB0`, `COM3`. |
 | `--baud N` | Line speed: must match the receiver, 115200 (default) or 19200 with `a2kit-boot-19200.dsk`. If it doesn't, `send` says which to use. `A2KIT_BAUD` sets the default. |
 | `--addr A` | Load address, like `0x2000`. Optional for picture blocks (they load to `$2000`); required for anything else. |
-| `--exec A` | When the upload finishes, run the code at this address. The default, 0, instead shows hi-res page 1 until a key is pressed. The code is called with `JSR`: end it with `CLC` and `RTS` so the boot disk's receiver listens again. Returning with carry set means "a key was pressed" to the receiver, which then drops to the Monitor (`980G` restarts it). |
+| `--exec A` | When the upload finishes, run the code at this address. The default, 0, instead shows hi-res page 1 until a key is pressed. The code is called with `JSR`: end it with `CLC` and `RTS` so the boot disk's receiver listens again. Returning with carry set means "a key was pressed" to the receiver, which then drops to the Monitor (`980G` restarts it). If the Apple II's reply to the end of the upload is lost, a2kit checks a byte it left at `$07F7` (bottom right of the text screen, which the boot disk clears when your code returns) so it never runs the code twice. |
 | `--raw` | Send the file as-is, with no a2kit header (needs `--addr`). |
 | `--keep-header` | Also send the 8-byte a2kit header. |
 | `--chunk N` | Bytes per packet, 1–255 (default 128). Smaller packets recover faster on a noisy link. |
@@ -628,17 +628,19 @@ This only changes memory. **A reboot or power-off brings back whatever is on the
 Tests a language card: 16K of extra RAM in slot 0 of a II or II+, such as Apple's Language Card or the Microsoft RAMCard. With one, shows and videos can hold about **9 seconds** of sound instead of 6 (see *Longer sound* below).
 
 ```bash
-./a2kit lcprobe --port /dev/ttyUSB0
+./a2kit lcprobe --port /dev/ttyUSB0 [--no-wait]
 ```
 
 It uploads a small test program to `$1200`, which writes a pattern and its inverse to all 16K (both 4K banks at `$D000` and the 8K at `$E000–$FFFF`), checks them, and switches back to ROM. The result appears on the Apple II's screen and on your computer:
 
 ```
 RESULT: 16K GOOD
-Language card OK: --language-card is safe to use. Press a key on the Apple II to go back to the receiver.
+
+Language card OK: --language-card is safe to use.
+Press a key on the Apple II to go back to the receiver.
 ```
 
-Press a key on the Apple II afterwards to go back to the receiver. With `--no-wait`, nobody needs to: the test ends its report with `DONE` and goes back to the receiver by itself, for tests left running unattended. The test overwrites `$1200–$12A5`, and everything on the card.
+Press a key on the Apple II afterwards to go back to the receiver. With `--no-wait`, nobody needs to: the test ends its report with `DONE` and goes back to the receiver by itself, for tests left running unattended. The receiver clears the screen as it starts again, so with `--no-wait` the report is only on your computer. The test overwrites `$1200–$14A5`, and everything on the card.
 
 **Longer sound.** Add `--language-card` to `video`, `show plan`, `show send` and `stream`, and sound that doesn't fit below `$C000` carries on in the card, at `$D000–$FEFF` in its bank 2. That's 47 more pages of 256 bytes, about 3 seconds, after the 6.2 s in main RAM. The top page, `$FF00–$FFFF`, is left alone because it holds the 6502's vectors.
 
@@ -714,6 +716,7 @@ Copy the file into your MAME ROM folder as `apple2p/341-0036.chr`. **The ROM is 
 
 - **Grabber settings:** `capture` sets the grabber's brightness to -128 and contrast to 150, which keeps the MS210x's black and white from clipping. For another grabber, pass `--controls` with its own `v4l2-ctl` settings, or `--controls ""` to leave it alone; check with a hi-res picture first that black isn't grey and white isn't flat.
 - **If nothing matches:** look at the printed characters. The inverse ones in the leftmost column sometimes read wrongly (the screen's dark edge is next to them); the four copies of each glyph outvote that. If the characters themselves look wrong, capture again; if they look right but nothing matches, your chip may hold something the screen can't show.
+- **Another character ROM:** `decode` looks for the checksum of Apple's 341-0036 (`64f415c6`, the one MAME uses). For a different chip, such as a non-US character set, pass its checksum as 8 hex digits with `--want-crc`.
 - **Without a grabber:** photos of the screen don't work well enough; a CRT's glow makes each dot swell into its neighbours. Use a chip reader instead (a TL866II+ or T48, which may need an adapter for this mask ROM's chip-select pins).
 
 **Tested:** on a 1979 Apple II+ with an MS210x grabber; the result matched MAME's checksum `64f415c6`. The tests run the whole capture-and-decode path on a simulated grabber with made-up characters.
@@ -825,7 +828,7 @@ A frame mark that changes page first shows the page the frame before it was draw
 | `$1300–$13FF` | Video player: the fast block after a page change |
 | `$1400–$15F7` | Video player: fast blocks, continued (copies, preloaded blocks, the language card, stores) |
 | `$1600–$18F3` | Video player: fast block drawing, its tables and its code (each on a page of its own, so the timing never changes) |
-| `$1900–$1FFF` | **Free** (1.75K; `lcprobe` uses `$1200–$12A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
+| `$1900–$1FFF` | **Free** (1.75K; `lcprobe` uses `$1200–$14A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
 | `$2000–$3FFF` | Hi-res page 1 (the video player puts `$9B` in its screen holes) |
 | `$4000–$5FFF` | Hi-res page 2 (second show image; video with `--flip`, and the video player clears it, with `$9B` in the screen holes, when it starts; `ping` scratch space) |
 | `$6000–$BFFF` | Sound data (96 pages of 256 bytes, about 6.2 s), and a show's third and later pictures, packed. Before the sound is sent, packed pictures go here to be unpacked. A video's preloaded fast blocks (`--preload`) go after its sound |
