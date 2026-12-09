@@ -7,6 +7,11 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+- `video` converts only the first `--max-seconds` of a clip that needs ffmpeg, instead of
+  writing every frame of the whole file to disk first; the temporary folder is also removed
+  if ffmpeg is interrupted.
+- `image`, `show` and `video`: a photo's EXIF rotation is applied, so a phone picture taken
+  in portrait is no longer converted lying on its side.
 - Releases on GitHub are now immutable (from 2.0.1): the tag and the boot disks attached to a
   release can't be changed after publishing, and the notes list their SHA-256 checksums.
 
