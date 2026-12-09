@@ -18,6 +18,15 @@ blk = open(T("t.a2b"), "rb").read()
 btype, cyc, payload = a2hdr.unpack(blk)
 expect(btype == 1 and len(payload) == 0x2000, "image block type and size")
 
+# a photo's EXIF rotation is applied: orientation 6 is a picture lying on its side
+side = Image.new("L", (40, 20), 0); side.paste(255, (0, 0, 20, 10))     # top-left quarter white
+exif = Image.Exif(); exif[0x0112] = 6                                    # rotate 90 degrees clockwise to view
+side.save(T("side.jpg"), exif=exif, quality=100)
+turned = imgconv.prepare(Image.open(T("side.jpg")), crop=False, invert=False)
+# rotated clockwise the white quarter is the top-right of a 20x40 portrait, pillarboxed in the middle of the screen
+expect(turned.getpixel((170, 40)) > 128 and turned.getpixel((110, 40)) < 128 and turned.getpixel((170, 150)) < 128,
+       "an EXIF-rotated photo is turned upright")
+
 # 2. layout check: row y pixel x must be at the right byte/bit
 prev = Image.open(T("t_prev.png")).convert("1")
 px = prev.load()

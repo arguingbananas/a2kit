@@ -842,4 +842,23 @@ for fps, src, want in ((10, 5, [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]), (5, 5, [0,
                        (2, 6, [0, 3]), (4, 6, [0, 1, 3, 4]), (15, 5, [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5])):
     expect(picked(fps, src) == want, "--src-fps %d --fps %d: frames %s" % (src, fps, picked(fps, src)))
 expect(picked(10, 5, 0.5) == [0, 0, 1, 1, 2], "--src-fps below --fps stops at --max-seconds")
+
+# ffmpeg is asked for only the --max-seconds kept, not the whole movie, and its temporary folder is always removed
+import shutil
+from types import SimpleNamespace
+calls, folders = [], []
+def fake_ffmpeg(cmd, **kw):
+    calls.append(cmd); folders.append(os.path.dirname(cmd[-1]))
+    for i in range(3): Image.new("RGB", (8, 8)).save(cmd[-1] % (i + 1))
+    return SimpleNamespace(returncode=0, stderr="")
+real_run, real_which = subprocess.run, shutil.which
+subprocess.run, shutil.which = fake_ffmpeg, lambda name: "/usr/bin/ffmpeg"
+try:
+    movie = os.path.join(tmp, "movie.mp4"); open(movie, "wb").close()
+    videoconv.load_frames(movie, 5, 5, 2.5); videoconv.load_frames(movie, 5, 5, None)
+finally:
+    subprocess.run, shutil.which = real_run, real_which
+expect(calls[0][calls[0].index("-t") + 1] == "2.5" and calls[0].index("-t") < calls[0].index("-i"), "ffmpeg is told to stop after --max-seconds")
+expect("-t" not in calls[1], "ffmpeg reads the whole clip without --max-seconds")
+expect(not any(os.path.exists(f) for f in folders), "ffmpeg's temporary frames are removed")
 finish("test_video")

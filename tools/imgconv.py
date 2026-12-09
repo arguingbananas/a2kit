@@ -42,7 +42,7 @@ def hgr_offset(y):
 
 def prepare(img, crop, invert, mode="L"):
     """Scale to 280x192, as grey levels ("L") or for --colour as "RGB"."""
-    img = img.convert(mode)
+    img = ImageOps.exif_transpose(img).convert(mode)     # a phone photo's rotation is in its EXIF data
     if crop:
         img = ImageOps.fit(img, (W, H), Image.LANCZOS)
     else:

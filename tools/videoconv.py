@@ -167,9 +167,15 @@ def load_frames(path, fps, src_fps, max_seconds):
             src = (f.convert("RGB") for f in ImageSequence.Iterator(img))
         elif shutil.which("ffmpeg"):
             tmp = tempfile.mkdtemp(prefix="a2kit-")
-            r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-vf",
-                                "fps=%g,scale=%d:%d:force_original_aspect_ratio=decrease" % (src_fps, W, H),
-                                os.path.join(tmp, "f%05d.png")], capture_output=True, text=True)
+            # only the seconds --max-seconds keeps: the frames are all written to disk before any is used
+            keep = ["-t", "%g" % max_seconds] if max_seconds and max_seconds > 0 else []
+            try:
+                r = subprocess.run(["ffmpeg", "-loglevel", "error"] + keep + ["-i", path, "-vf",
+                                    "fps=%g,scale=%d:%d:force_original_aspect_ratio=decrease" % (src_fps, W, H),
+                                    os.path.join(tmp, "f%05d.png")], capture_output=True, text=True)
+            except BaseException:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise
             if r.returncode != 0:
                 shutil.rmtree(tmp, ignore_errors=True)
                 sys.exit("%s: ffmpeg couldn't read it: %s" % (path, r.stderr.strip()[-300:]))
