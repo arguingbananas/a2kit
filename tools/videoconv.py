@@ -74,6 +74,7 @@ from PIL import Image, ImageSequence
 import a2hdr
 import audioconv
 import imgconv
+import music
 import stream
 
 W, H = 280, 192
@@ -85,6 +86,12 @@ POP = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
 # runtime/video.s puts there for its vertical-blank wait; no shown byte may equal it.
 MARK = 0x9B
 HOLES = (np.arange(0x2000) & 0x7F) >= 0x78
+
+
+def music_timing(sched, ops):
+    """(earliest, latest): how far before and after its time the plan sends a music op (seconds)."""
+    err = [s - t for s, (t, _op) in zip([t for t, _d, kind in sched if kind == "music"], ops)]
+    return max(0.0, -min(err, default=0.0)), max(0.0, max(err, default=0.0))
 
 
 def blank():
@@ -806,6 +813,8 @@ def main():
     a2hdr.add_language_card_arg(ap)
     ap.add_argument("--gain", type=float, default=1.0, help="audio volume multiplier, as in `a2kit audio` (default 1.0)")
     ap.add_argument("--even-out", action="store_true", help="even out the audio's volume, as in `a2kit audio`; for speech")
+    ap.add_argument("--music", metavar="TUNE", help="a YM or VGM tune, played on a Mockingboard under the picture")
+    ap.add_argument("--mockingboard", type=int, default=4, metavar="SLOT", help="the Mockingboard's slot, for --music (default 4)")
     ap.add_argument("--preview", metavar="GIF", help="also write an animated GIF of the screen as the player draws it")
     a = ap.parse_args()
 
@@ -820,6 +829,10 @@ def main():
         sys.exit("--burst-pages must be 1-%d" % a2hdr.BURST_MAX)
     if not a.audio and (a.gain != 1.0 or a.even_out):
         sys.exit("--gain and --even-out apply to the sound, so they need --audio")
+    if a.music and a.audio:
+        sys.exit("--music and --audio can't go together: the speaker's bursts would stop the music")
+    if not 1 <= a.mockingboard <= 7:
+        sys.exit("--mockingboard must be the card's slot, 1-7 (usually 4)")
     budget = a.budget or int(a.baud / 10 / a.fps * 0.95)
     rate = a.baud / 10                  # bytes a second
     block = a2hdr.block_bytes(a.baud)   # with --flip, a frame that changes page starts with a fast block
@@ -830,6 +843,19 @@ def main():
     imgs = load_frames(a.input, a.fps, a.src_fps or a.fps, a.max_seconds)
     if not imgs:
         sys.exit("no frames read")
+    music_ops = []
+    if a.music:
+        try:
+            tune = music.load(a.music)
+        except (OSError, music.MusicError) as e:
+            sys.exit(str(e))
+        mev = music.mockingboard_events(tune, len(imgs) / a.fps)
+        music_ops = music.write_ops(mev)
+        most = music.window_bytes(music_ops, 1.0 / a.fps)
+        if not a.budget:
+            budget -= most                  # the music takes its share of each frame's time on the line
+        if budget < 8 or (a.flip and budget < 4 + block + 16 + a.scrub):
+            sys.exit("the music leaves no time for the picture at %d frames a second; use a lower --fps" % a.fps)
 
     audio, bursts = b"", {}
     if a.audio:
@@ -1085,9 +1111,12 @@ def main():
         blob += b"AU" + len(audio).to_bytes(2, "little") + audio
     if preload:
         blob += b"PL" + pl_start.to_bytes(2, "little") + len(preload).to_bytes(2, "little") + preload
+    if music_ops:
+        blob += a2hdr.pack_music(a.mockingboard, music_ops)
     open(a.output, "wb").write(blob)
     total = sum(len(f) for f in frames)
-    _, play_s = stream.plan_stream(frames, a.fps, a.baud, mem=a2hdr.preload_mem((pl_start, preload)))
+    sched, play_s = stream.plan_stream(frames, a.fps, a.baud, mem=a2hdr.preload_mem((pl_start, preload)),
+                                       music=(a.mockingboard, music_ops) if music_ops else None)
     if a.flip:
         print("page flipping: each frame is drawn on the hidden page and shown once it's complete, on time; "
               "%d of %d frames shown (%d skipped in busy moments); %d extra frame(s) at the end" % (
@@ -1099,6 +1128,12 @@ def main():
     if a.scrub:
         print("scrub: %d bytes/frame, a full sweep every %d frames (%.0f s)" % (
             a.scrub, -(-0x2000 // a.scrub), -(-0x2000 // a.scrub) / a.fps), file=sys.stderr)
+    if music_ops:
+        early, late = music_timing(sched, music_ops)
+        print("music: %.1f s on the Mockingboard in slot %d, %d bytes (%d of each frame's time on the line); "
+              "each tick goes between %.0f ms early and %.0f ms late" % (
+                  mev[-1][0], a.mockingboard, sum(len(op) for _t, op in music_ops), most, early * 1000, late * 1000),
+              file=sys.stderr)
     if audio:
         print("audio: %d pages (%.1f s) in %d bursts between frames" % (
             len(audio) // 256, len(audio) * 2 / a2hdr.SPEAKER_RATE, len(bursts)), file=sys.stderr)

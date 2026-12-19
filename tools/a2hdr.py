@@ -72,6 +72,7 @@ CARD_END = 0xFF00               # exclusive
 AUDIO_PAGES = (AUDIO_MAIN_END - AUDIO_START) // 256
 AUDIO_PAGES_CARD = AUDIO_PAGES + (CARD_END - CARD_START) // 256
 MBPLAY_ADDR = 0x1900               # the Mockingboard player (runtime/mbplay.s), for shows that use it
+MBVIDEO_ADDR = 0x1B00              # Mockingboard music in a video stream (runtime/mbvideo.s)
 BURST_MAX = 127                     # pages in one sound burst: the player reads $80 and up as a control byte
 
 
@@ -107,7 +108,10 @@ def add_language_card_arg(ap):
 #   then optionally "AU", u16 length, and the audio payload (4-bit samples, see
 #   audioconv.py) that the player expects in RAM at $6000 before the stream starts,
 #   then optionally "PL", u16 address, u16 length, and the fast blocks the player
-#   expects there (video --preload; see parse_preload).
+#   expects there (video --preload; see parse_preload),
+#   then optionally "MU", u8 Mockingboard slot, u32 length, and the music: events
+#   of u32 time (microseconds from the start), u8 length and one write op
+#   (video --music; see parse_music).
 def stream_header(block_type, nframes, cycles=0):
     return struct.pack(_FMT, MAGIC, FORMAT_VERSION, block_type, nframes, cycles)
 
@@ -152,6 +156,44 @@ def parse_preload(data):
     return struct.unpack_from("<H", data, pos + 2)[0], piece
 
 
+def _after_preload(data):
+    _fps, frames, audio = parse_stream(data)
+    pos = HDR_SIZE + 1 + sum(2 + len(f) for f in frames) + (4 + len(audio) if audio else 0)
+    if data[pos:pos + 2] == b"PL":
+        pos += 6 + len(_piece(data, pos + 2, 4, "the preloaded blocks"))
+    return pos
+
+
+def pack_music(slot, events):
+    """The "MU" piece for music events [(seconds, write op bytes)]."""
+    body = bytearray()
+    for t, op in events:
+        body += struct.pack("<IB", int(round(t * 1e6)), len(op)) + op
+    return b"MU" + struct.pack("<BI", slot, len(body)) + bytes(body)
+
+
+def parse_music(data):
+    """(slot, [(seconds, write op bytes)]) of a TYPE_VIDEO file's music, or None."""
+    pos = _after_preload(data)
+    if data[pos:pos + 2] != b"MU":
+        return None
+    if pos + 7 > len(data):
+        raise ValueError("file cut short: it ends in the music's header")
+    slot, n = struct.unpack_from("<BI", data, pos + 2)
+    body, k, events = data[pos + 7:pos + 7 + n], 0, []
+    if len(body) != n:
+        raise ValueError("file cut short: the music needs %d bytes, %d are left" % (n, len(body)))
+    while k < n:
+        if k + 5 > n:
+            raise ValueError("the music's last event is cut short")
+        us, m = struct.unpack_from("<IB", body, k)
+        if k + 5 + m > n:
+            raise ValueError("the music's last event is cut short")
+        events.append((us / 1e6, bytes(body[k + 5:k + 5 + m])))
+        k += 5 + m
+    return slot, events
+
+
 def preload_mem(pre):
     """A 64K memory image holding the preloaded blocks (for timing and checks)."""
     mem = bytearray(0x10000)
@@ -178,6 +220,12 @@ def frame_audio_pages(frame):
 # BLOCK_END): memory a preloaded block was drawn from is refilled during play
 # with blocks for later frames.
 OP_AUDIO, OP_BLOCK, OP_PRELOAD, OP_STORE = 0x55, 0x2A, 0x3C, 0x66
+# Mockingboard music (runtime/mbvideo.s): $7F s c with c = s ^ OP_MBINIT sets up
+# the card in slot s; $7F n c with c = n ^ OP_MUSIC is followed by n register
+# writes of two bytes each (music_op).
+OP_MUSIC, OP_MBINIT = 0x4B, 0x1E
+MUSIC_MAX = 126                 # writes in one op
+MBINIT_QUIET = 0.002            # quiet time after the set-up op (it takes about 0.3 ms)
 STORE_MAX = 252                 # bytes in one store op (a multiple of 4, so each starts on one)
 STORE_OVERHEAD = 6              # its other bytes on the line
 FBUF = 0x1300                   # where the player stores a fast block (video.s FBUF)
@@ -253,10 +301,33 @@ def store_ok(addr, n):
     return (PRELOAD_START <= addr and addr + n <= PRELOAD_END) or (CARD_START <= addr and addr + n <= CARD_END)
 
 
+def music_op(writes):
+    """The op for up to MUSIC_MAX AY register writes [(register, value)]."""
+    if not 0 < len(writes) <= MUSIC_MAX:
+        raise ValueError("a music op holds 1-%d writes" % MUSIC_MAX)
+    out = bytearray([0x7F, len(writes), len(writes) ^ OP_MUSIC])
+    for r, v in writes:
+        if not (0 <= r < 16 and 0 <= v < 256):
+            raise ValueError("bad AY write %r" % ((r, v),))
+        out += bytes([r * 2 + (v & 1), v >> 1])
+    return bytes(out)
+
+
+def mbinit_op(slot):
+    return bytes([0x7F, slot, slot ^ OP_MBINIT])
+
+
+def music_writes(op):
+    """The [(register, value)] an op from music_op writes."""
+    n = op[1]
+    return [(op[3 + 2 * k] >> 1, op[4 + 2 * k] << 1 | (op[3 + 2 * k] & 1)) for k in range(n)]
+
+
 def walk_ops(frame):
     """(kind, value, index after the op) for each op in a frame: "mark" (page),
     "audio" (pages), "block" (bytes, which follow the op), "preload" (address),
-    "store" ((address, bytes)), "run" (bytes), "skip" (bytes), "pal"."""
+    "store" ((address, bytes)), "music" (writes), "mbinit" (slot),
+    "run" (bytes), "skip" (bytes), "pal"."""
     i = 0
     while i < len(frame):
         b = frame[i]
@@ -275,6 +346,12 @@ def walk_ops(frame):
                 at, data = preload_addr(frame[i + 2], frame[i + 3]), frame[i + 4:i + 4 + 2 * n]
                 i += 5 + 2 * n
                 yield "store", (at, data), i
+            elif c == n ^ OP_MUSIC:
+                i += 2 + 2 * n
+                yield "music", n, i
+            elif c == n ^ OP_MBINIT:
+                i += 2
+                yield "mbinit", n, i
             else:
                 i += 2
                 yield "audio", n, i

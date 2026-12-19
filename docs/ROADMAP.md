@@ -155,7 +155,7 @@ Raises the sound limit from about 6.2 s to about 9.2 s with `--language-card`. M
 
 ### Mockingboard design
 
-*A plan, not yet started. The register-level details are from memory of the card's documentation; check them against it before writing code.*
+*Partly built: recorded sound in shows (`audio --mockingboard`) and music under video (`video --music`), both tested on an Apple II+ with an A2Pico emulating the card. The rest is still a plan.*
 
 **Why.** Speaker sound is 1-bit and cycle-timed, and has to be kept in RAM. That caps it at about 6.2 s (9.2 s with the language card), keeps the CPU busy, and brings the whine at the 7,972 Hz sample rate. Longer sound has to be sent in chunks, with a pause for each upload: a 93-second poem took 20 chunks, about 2.9 s apart. Dense music doesn't survive at all. A Hells Bells MIDI rendered for the speaker was muddy with the full band, and its 55–65 Hz bass was inaudible. On a Mockingboard the chips make the sound themselves, so none of these limits apply.
 
@@ -164,24 +164,24 @@ Raises the sound limit from about 6.2 s to about 9.2 s with `--language-card`. M
 **Who keeps time.** There are three ways to play, built in this order:
 
 1. **Streamed, with the computer keeping time** (first). The computer sends each frame's register changes at the right moment, and a small player on the Apple II writes each to the chip as it arrives. There are no replies, just as with `a2kit stream` for video. It needs no interrupts, so the receiver's interrupts-off design and the junk IRQ vector at `$03FE` don't matter. At about 300 bytes/s it uses under 4% of the line. Music can be any length, with no gaps.
-2. **Inside the video stream** (next). Video frames already carry up to 1,824 bytes at 115200 baud, and a few register writes per frame would give continuous music under video. Today the speaker's sound has to stop the picture for bursts; with this, sound effects could land on the bounces.
+2. **Inside the video stream** (done, 18 December 2026: `video --music`, see Done). The computer slips each moment's register writes in between the picture's commands as they fall due, so music plays under video with no pauses. Still to come: sound effects timed to the picture (a bounce's thud on the frame it lands), and a second AY of its own for 6-voice tunes.
 3. **From memory, timed by interrupts** (for shows that run without the computer). The tune is uploaded first, then a VIA timer interrupt writes the registers. This is how most Apple II music software works, and free RAM holds several minutes. The receiver can't take serial bytes while interrupts fire (at 115200 a byte arrives every 89 cycles), so uploads and playback can't overlap. The player must set its own IRQ vector and turn interrupts off again when it's done.
 
 **Where the music comes from.**
 
 | Source | Effort | Notes |
 |---|---|---|
-| YM files | Low | Register dumps from the same chip (Atari ST, Amstrad); only the 2 MHz clock needs rescaling to the Mockingboard's 1.023 MHz. Thousands of chiptunes exist. |
-| VGM files with AY-3-8910 data | Low to medium | The same idea, from a different family of machines. |
+| YM files | Done, for video | Register dumps from the same chip (Atari ST, Amstrad); only the 2 MHz clock needs rescaling to the Mockingboard's 1.023 MHz. Thousands of chiptunes exist. |
+| VGM files with AY-3-8910 data | Done, for video | The same idea, from a different family of machines. |
 | MIDI | Medium to high | Needs arranging into six voices, with drums as noise and short envelopes. Hells Bells would fit, with its bass as a real tone: the AY plays down to about 16 Hz. |
 | WAV | Done, for shows | Stepping a volume register plays samples (`audio --mockingboard`, `mockingboard = SLOT` in a show). It is as CPU-heavy as the speaker and needs the same memory, but has no whine at the sample rate and comes out of the card's audio output. |
 
 **In a2kit.**
 
 - **`a2kit mbprobe`:** finds the card, like `lcprobe`, by looking for a 6522 timer that counts down in each slot, and plays a test tone.
-- **`a2kit music FILE --port …`:** converts and streams. `--preview out.wav` renders the register stream on the computer with a small AY model, so it can be heard and tested without the Apple II.
+- **`a2kit music FILE --port …`:** converts and streams. `--preview out.wav` (done) renders the register stream on the computer with a small AY model, so it can be heard and tested without the Apple II. Streaming music alone is still to come; for now it goes with a video.
 - **Shows:** a `music = "tune.ym"` scene, played from memory.
-- **Video:** `a2kit video --music tune.ym`, as part of the stream.
+- **Video:** `a2kit video --music tune.ym`, as part of the stream (done).
 - **The receiver doesn't change.** It has only 20 of the boot disk's 380 bytes to spare, so the players are separate uploaded programs, like `sequencer.bin` and `video.bin`.
 - **Tests:** a VIA and AY model in the py65 simulator records register writes, so tests can check the right writes at the right times; the preview renderer turns them into sound. AppleWin and MAME emulate the card, for checks before real hardware.
 
@@ -227,6 +227,7 @@ Use this for any setup not yet listed as [tested](INSTALL.md#tested-setup), goin
 
 ## Done
 
+- **Mockingboard music under video** (18 December 2026): `video --music TUNE` takes a YM or VGM chip tune, rescales it to the Mockingboard's clock, and `stream` slips each moment's register writes in between the picture's commands as they fall due, through a 176-byte player at `$1B00`; `a2kit music --preview` renders a tune through an AY model, and `examples/tune.ym` is an original 16 s tune. The simulator checks every write on both chips at 19200 and 115200, the picture against the same clip without music, and damaged music commands. On the II+ with an A2Pico in slot 5 (dp3), `balloon.gif` with music, plain and with `--flip --preload`: the notes were the tune's, and in five runs with `examples/tune.ym` (three plain, two `--flip --preload`, those two with the test suite running on the computer) the drum hits after the first kept the tune's spacing to within a millisecond. The first hit came 24–32 ms early in every run, not explained by the plan: probably the card's timing of its first write after silence. Two earlier runs with another test tune (one plain, one `--flip --preload`, on a busy computer, before music ops stopped waiting for a late picture piece) had one or two hits 2–7 ms late.
 - **Mockingboard sound for shows** (18 December 2026): `audio --mockingboard` and `mockingboard = SLOT` in a show play recorded sound on a Mockingboard's AY chips by stepping their volume (a player of its own at `$1900`). The simulator checks every write, cycle for cycle, in every slot, with a language card and on the 65C02. On the II+ with an A2Pico in slot 5 (a2picoMb-dataport 2026-12-11-dp3), recordings of the card's output matched `--preview` (waveform correlation 0.89–0.92 for a chirp, the jingle and a line of speech, twice), and the sounds started exactly as far apart as the show said.
 - **First hardware test** (2 November 2026, Apple II+). Everything worked after two fixes: a show ending on text page 2, and banners piling up on the booted receiver's screen.
 - **`./a2kit ping`:** checks the link, measures the port's delay and the real upload rate, and names the kind of fault.
