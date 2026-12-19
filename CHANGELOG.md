@@ -13,6 +13,13 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
   output. In a show, `mockingboard = SLOT` on an audio scene plays it on the card in that
   slot; `show send` then uploads a small Mockingboard player to `$1900`. `--preview` with
   `--mockingboard` writes what the card will play. New built file: `mbplay.bin`.
+- **Mockingboard music under video.** `video --music TUNE --mockingboard SLOT` adds music
+  from a YM or VGM chip-music file to a clip, and `stream --install` plays it on the card
+  while the picture plays, with no pauses: the computer slips each moment's register
+  changes in between the frames' commands as they fall due. Notes are rescaled to the
+  Mockingboard's clock. `a2kit music TUNE --preview FILE.wav` renders a tune through a
+  model of the chip. New built file: `mbvideo.bin` (uploaded to `$1B00`); the video player
+  has two new commands.
 - `video` converts only the first `--max-seconds` of a clip that needs ffmpeg, instead of
   writing every frame of the whole file to disk first; the temporary folder is also removed
   if ffmpeg is interrupted.
