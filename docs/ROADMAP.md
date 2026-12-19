@@ -174,7 +174,7 @@ Raises the sound limit from about 6.2 s to about 9.2 s with `--language-card`. M
 | YM files | Low | Register dumps from the same chip (Atari ST, Amstrad); only the 2 MHz clock needs rescaling to the Mockingboard's 1.023 MHz. Thousands of chiptunes exist. |
 | VGM files with AY-3-8910 data | Low to medium | The same idea, from a different family of machines. |
 | MIDI | Medium to high | Needs arranging into six voices, with drums as noise and short envelopes. Hells Bells would fit, with its bass as a real tone: the AY plays down to about 16 Hz. |
-| WAV | Not worth it | Stepping a volume register plays samples, but that is as CPU-heavy as the speaker and no better. |
+| WAV | Done, for shows | Stepping a volume register plays samples (`audio --mockingboard`, `mockingboard = SLOT` in a show). It is as CPU-heavy as the speaker and needs the same memory, but has no whine at the sample rate and comes out of the card's audio output. |
 
 **In a2kit.**
 
@@ -227,6 +227,7 @@ Use this for any setup not yet listed as [tested](INSTALL.md#tested-setup), goin
 
 ## Done
 
+- **Mockingboard sound for shows** (18 December 2026): `audio --mockingboard` and `mockingboard = SLOT` in a show play recorded sound on a Mockingboard's AY chips by stepping their volume (a player of its own at `$1900`). The simulator checks every write, cycle for cycle, in every slot, with a language card and on the 65C02. On the II+ with an A2Pico in slot 5 (a2picoMb-dataport 2026-12-11-dp3), recordings of the card's output matched `--preview` (waveform correlation 0.89–0.92 for a chirp, the jingle and a line of speech, twice), and the sounds started exactly as far apart as the show said.
 - **First hardware test** (2 November 2026, Apple II+). Everything worked after two fixes: a show ending on text page 2, and banners piling up on the booted receiver's screen.
 - **`./a2kit ping`:** checks the link, measures the port's delay and the real upload rate, and names the kind of fault.
 - **Built-in serial ports:** documented, and part of the tested setup.

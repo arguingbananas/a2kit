@@ -19,6 +19,8 @@ show.toml (asset paths are relative to the file):
   audio = "clip.wav"      # played over whatever is on screen
   gain  = 1.0             # optional
   even_out = false        # optional, as in `a2kit audio --even-out`: clearer speech
+  mockingboard = 4        # optional: play it on the Mockingboard in this slot (1-7),
+                          # not the speaker, as in `a2kit audio --mockingboard`
 
   [[scene]]
   wait = 2.0              # seconds
@@ -31,8 +33,8 @@ before it shows, which takes 0.1-0.4 s: the picture before it stays up that
 much longer. Kept pictures share the space from $6000 with the sound.
 
 Memory map (matches runtime/sequencer.s):
-  $0300 unpacker | $0B00 scene table | $0C00 sequencer | $2000 / $4000 HGR pages
-  $6000.. audio and kept pictures
+  $0300 unpacker | $0B00 scene table | $0C00 sequencer | $1900 Mockingboard player
+  $2000 / $4000 HGR pages | $6000.. audio and kept pictures
 --install also uploads sequencer.bin. Without it, send first reads the
 sequencer back from the Apple II and uploads it anyway if it's missing or
 different, saying so; --install skips that check and always sends a fresh copy.
@@ -63,7 +65,7 @@ SEQ_ADDR = 0x0C00
 HGR_PAGES = {1: 0x2000, 2: 0x4000}
 AUDIO_START = a2hdr.AUDIO_START
 
-OP_END, OP_SHOW, OP_PLAY, OP_WAIT, OP_LOAD = 0, 1, 2, 3, 4
+OP_END, OP_SHOW, OP_PLAY, OP_WAIT, OP_LOAD, OP_PLAYMB = 0, 1, 2, 3, 4, 5
 
 
 def entry(op, a=0, b=0, c=0, d=0, e=0):
@@ -78,7 +80,7 @@ def ticks(seconds):
 
 
 KEYS = {"image": {"image", "hold", "crop", "invert", "dither", "colour", "color"},
-        "audio": {"audio", "gain", "even_out"},
+        "audio": {"audio", "gain", "even_out", "mockingboard"},
         "wait": {"wait"}}
 
 
@@ -115,6 +117,9 @@ def check_scene(sc, where):
     for k in ("even_out", "colour", "color"):
         if k in sc and not isinstance(sc[k], bool):
             raise ValueError("%s: %s must be true or false" % (where, k))
+    mb = sc.get("mockingboard")
+    if mb is not None and (isinstance(mb, bool) or not isinstance(mb, int) or not 1 <= mb <= 7):
+        raise ValueError("%s: mockingboard must be the card's slot, 1-7 (usually 4)" % where)
     if "colour" in sc and "color" in sc:
         raise ValueError("%s: give colour or color, not both" % where)
     return kinds[0]
@@ -133,7 +138,7 @@ def build(project_path, language_card=False):
         raise ValueError("no [[scene]] entries")
 
     plan, table = [], bytearray()
-    pictures, audio_used = 0, 0
+    pictures, audio_used, mb_player = 0, 0, False
 
     for i, sc in enumerate(scenes, 1):
         where = "scene %d" % i
@@ -164,16 +169,24 @@ def build(project_path, language_card=False):
         elif kind == "audio":
             if not os.path.exists(os.path.join(base, sc["audio"])):
                 raise ValueError("%s: %s: no such file" % (where, sc["audio"]))
+            slot = sc.get("mockingboard")
             data = audioconv.convert(os.path.join(base, sc["audio"]), sc.get("gain", 1.0),
-                                     even_out=sc.get("even_out", False))
+                                     even_out=sc.get("even_out", False), mockingboard=slot is not None)
             if audio_used + len(data) > a2hdr.audio_pages_limit(language_card) * 256:
                 raise ValueError("%s: audio doesn't fit below $%04X%s" % (where, *(
                     (a2hdr.CARD_END, "") if language_card else
                     (a2hdr.AUDIO_MAIN_END, " (with a language card in slot 0, --language-card holds more)"))))
             for addr, piece in a2hdr.audio_pieces(audio_used, data):
-                plan.append((addr, piece, "%s: %s -> $%04X (%.1f s)" % (
-                    where, sc["audio"], addr, len(piece) * 2 / a2hdr.SPEAKER_RATE)))
-            table += entry(OP_PLAY, 0, a2hdr.audio_addr(audio_used) >> 8, len(data) // 256)
+                plan.append((addr, piece, "%s: %s -> $%04X (%.1f s%s)" % (
+                    where, sc["audio"], addr, len(piece) * 2 / a2hdr.SPEAKER_RATE,
+                    ", Mockingboard in slot %d" % slot if slot else "")))
+            if slot:
+                if not mb_player:
+                    plan.append((a2hdr.MBPLAY_ADDR, mbplay_bin(), "Mockingboard player"))
+                    mb_player = True
+                table += entry(OP_PLAYMB, slot, a2hdr.audio_addr(audio_used) >> 8, len(data) // 256)
+            else:
+                table += entry(OP_PLAY, 0, a2hdr.audio_addr(audio_used) >> 8, len(data) // 256)
             audio_used += len(data)
         else:
             table += entry(OP_WAIT, *divmod(ticks(sc["wait"]), 256)[::-1])
@@ -185,12 +198,16 @@ def build(project_path, language_card=False):
     return plan
 
 
-def sequencer_bin():
+def sequencer_bin(name="sequencer.bin"):
     here = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(here, "..", "sequencer.bin")
+    path = os.path.join(here, "..", name)
     if not os.path.exists(path):
-        sys.exit("sequencer.bin not found; run: a2kit build")
+        sys.exit("%s not found; run: a2kit build" % name)
     return open(path, "rb").read()
+
+
+def mbplay_bin():
+    return sequencer_bin("mbplay.bin")
 
 
 def sequencer_present(port, seq):
