@@ -7,6 +7,12 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+- **Mockingboard sound.** `audio --mockingboard` converts a sound for a Mockingboard's
+  AY-3-8910 chips instead of the speaker: the same 7,972 samples a second, each one a volume
+  step of the chips, with no whine at the sample rate and out of the card's own audio
+  output. In a show, `mockingboard = SLOT` on an audio scene plays it on the card in that
+  slot; `show send` then uploads a small Mockingboard player to `$1900`. `--preview` with
+  `--mockingboard` writes what the card will play. New built file: `mbplay.bin`.
 - `video` converts only the first `--max-seconds` of a clip that needs ffmpeg, instead of
   writing every frame of the whole file to disk first; the temporary folder is also removed
   if ffmpeg is interrupted.

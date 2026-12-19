@@ -2,7 +2,7 @@
 """a2kit: one command for the whole Apple II media kit.
 
   a2kit image  PNG -o OUT.a2b        convert an image to an HGR block
-  a2kit audio  WAV -o OUT.a2b        convert audio to speaker samples
+  a2kit audio  WAV -o OUT.a2b        convert audio to speaker (or Mockingboard) samples
   a2kit video  SRC -o OUT.a2v        convert a clip to a delta stream
   a2kit show   plan|send SHOW.toml   images + audio scene show
   a2kit send   FILE --port DEV       upload one block through the receiver
@@ -42,7 +42,7 @@ sys.path.insert(0, HERE)
 # command -> (module with a main(), one-line summary)
 TOOLS = {
     "image": ("imgconv", "image -> HGR block"),
-    "audio": ("audioconv", "WAV -> speaker samples"),
+    "audio": ("audioconv", "WAV -> speaker or Mockingboard samples"),
     "video": ("videoconv", "clip -> delta stream"),
     "show": ("show", "scene show: plan / send"),
     "send": ("send", "upload a block"),
@@ -57,7 +57,7 @@ TOOLS = {
     "disk": ("mkdisk", "bootable receiver disk image"),
     "chargen": ("chargen", "read the character ROM off the screen, for MAME"),
 }
-BINARIES = ("receiver.bin", "sequencer.bin", "video.bin", "lcprobe.bin", "unpack.bin", "screenhold.bin", "boot.bin", "a2kit-boot.dsk",
+BINARIES = ("receiver.bin", "sequencer.bin", "video.bin", "lcprobe.bin", "unpack.bin", "screenhold.bin", "mbplay.bin", "boot.bin", "a2kit-boot.dsk",
             "receiver-19200.bin", "boot-19200.bin", "a2kit-boot-19200.dsk")
 
 

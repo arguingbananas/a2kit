@@ -190,7 +190,7 @@ The converter tries every value of each byte and keeps the one that looks closes
 
 ## 4. `a2kit audio`
 
-**What it does:** converts a WAV file to the format the Apple II's speaker player uses: 4-bit samples at about 7972 Hz, two per byte, padded to 256-byte pages.
+**What it does:** converts a WAV file to the format the Apple II's speaker player uses: 4-bit samples at about 7972 Hz, two per byte, padded to 256-byte pages. With `--mockingboard`, it converts it for a [Mockingboard](#4-a2kit-audio) instead.
 
 **When to use it:** to check how long and how big your sound will be, and to produce raw sample data for your own programs.
 You **don't** need to run it before using sound in a show or video, because those commands read your `.wav` file directly.
@@ -215,14 +215,19 @@ You **don't** need to run it before using sound in a show or video, because thos
 | `--max-seconds N` | Keep only the first N seconds. |
 | `--even-out` | Even out the volume, which makes speech much clearer (see *Speech* below). |
 | `--no-dither` | Turn off the noise added before quantising to 4 bits. It's usually left on because it hides the stepping. |
+| `--mockingboard` | Convert for a Mockingboard's sound chips instead of the speaker (see *Mockingboard sound* below). Play it in a show with `mockingboard = SLOT`. |
 | `--raw` | Write the bare samples with no header. |
-| `--preview FILE.wav` | Also write what the Apple II's speaker will produce: the player's 1-bit clicks, worked out cycle by cycle and averaged to 44.1 kHz. It includes the whine at the 7,972 Hz sample rate; a real speaker softens the top end a little more. In tests it matched MAME's recording of the same sound. |
+| `--preview FILE.wav` | Also write what the Apple II's speaker will produce (with `--mockingboard`, what the Mockingboard will produce: each level held until the next): the player's 1-bit clicks, worked out cycle by cycle and averaged to 44.1 kHz. It includes the whine at the 7,972 Hz sample rate; a real speaker softens the top end a little more. In tests it matched MAME's recording of the same sound. |
 
 **How it sounds:** the sound is low-pass filtered, resampled to about 8 kHz, normalised to near full scale and squeezed to 16 levels. Speech and simple tones work; dense music turns to hiss.
 
 **Speech:** a voice has brief loud peaks and is much quieter the rest of the time. The sound is scaled so the loudest peak fills the 16 levels, so most of a voice uses only a level or two either side of the middle, and it comes out faint and grainy. `--even-out` fixes that the way radio does, with what audio engineers call a compressor. It cuts the bass the speaker can't play (below 150 Hz), then turns the loud parts down, so the quieter parts fill more of the levels once the whole clip is scaled up again. Nothing is clipped. On a 1994 recording of Dylan Thomas reading on the tested Apple II+, it was clearly the most intelligible of three versions: plain, `--gain 1.5` (as loud, but with about 1% of the samples clipped), and evened out. The catch is that background hiss in the pauses comes up too. Leave it off for music and sound effects, whose loudness changes are part of the sound.
 
 **Limits:** one block holds at most 65,280 bytes (about 16 s), but a show or video has room for only about 6 seconds in total, or about 9 with a [language card](#a2kit-lcprobe) (see [memory map](#112-memory-map)).
+
+**Mockingboard sound:** a Mockingboard (usually in slot 4) has two AY-3-8910 sound chips. They are made for music, but a chip's volume setting can also play recorded sound: with its tone and noise switched off, a channel's output simply follows its volume, so writing a new volume every 128 cycles plays samples at the same 7,972 a second as the speaker. `--mockingboard` turns each sample into one of the chip's 16 volume steps instead of a click width. The steps are spaced about 3 dB apart rather than evenly, so each sample takes the nearest step, and the small error left over is carried into the next sample, which hides the stepping much as dithering does (`--no-dither` turns that off). The sound rises from silence over its first 0.03 s and falls back over its last 0.03 s, so it doesn't start or end with a click. Both chips play it, so it comes out of both sides.
+
+Compared with the speaker, it takes the same memory, the same time to upload and the same whole CPU while it plays, but it has no whine at the sample rate, and it comes out of the card's own audio output, which can go to an amplifier. On a card that emulates a Mockingboard, the emulation has to apply each volume write when it happens. The A2Pico's original firmware, a2picoMb, applies them in batches every 1.5 ms, which smears the sound; the a2picoMb-dataport firmware applies them on time from its 2026-12-11-dp2 release. On the tested Apple II+ with an A2Pico in slot 5, recordings of the card's output matched `--preview` closely (waveform correlation about 0.9). Only shows play it so far (`mockingboard = SLOT` on an audio scene); videos still use the speaker.
 
 ---
 
@@ -392,6 +397,7 @@ wait = 2.0             # pause for 2 seconds
 | `audio` | A WAV file, played when this scene is reached. |
 | `gain` | Only with `audio`. Volume multiplier (default 1.0). |
 | `even_out` | Only with `audio`. `even_out = true` evens out the volume, like `a2kit audio --even-out`; use it for speech. |
+| `mockingboard` | Only with `audio`. `mockingboard = 4` plays the sound on the [Mockingboard](#4-a2kit-audio) in slot 4 instead of the speaker (any slot 1–7). `send` then also uploads the Mockingboard player (437 bytes, to `$1900`). |
 | `wait` | Seconds to do nothing. Times are in steps of 0.1 s. |
 
 Each `[[scene]]` has exactly one of `image`, `audio` or `wait`, and only the keys listed for it. A misspelled or misplaced key is an error that names the key, so typos don't pass silently.
@@ -723,11 +729,11 @@ Copy the file into your MAME ROM folder as `apple2p/341-0036.chr`. **The ROM is 
 
 ### `a2kit build`
 
-Assembles the 6502 programs (`receiver.bin` and `receiver-19200.bin`, `sequencer.bin`, `video.bin`) and both boot disks from the sources in `runtime/`. Needs cc65 and make. Built copies are already included, so you only need this if you change the sources or the slot in `runtime/config.inc`.
+Assembles the 6502 programs (`receiver.bin` and `receiver-19200.bin`, `sequencer.bin`, `mbplay.bin`, `video.bin`) and both boot disks from the sources in `runtime/`. Needs cc65 and make. Built copies are already included, so you only need this if you change the sources or the slot in `runtime/config.inc`.
 
 ### `a2kit test`
 
-Runs the whole test suite: converters, protocol, the receiver, the sequencer, video playback with fault injection, the command line and the examples and Quick Start. Needs cc65 and `py65`. Takes about 15 minutes on a 2011 desktop computer, most of it the video and examples tests.
+Runs the whole test suite: converters, protocol, the receiver, the sequencer, the Mockingboard player, video playback with fault injection, the command line and the examples and Quick Start. Needs cc65 and `py65`. Takes about 15 minutes on a 2011 desktop computer, most of it the video and examples tests.
 
 For a quick check after each change, `make smoke` runs the audio converter's tests and the command-line tests in under 30 seconds. `make lint` checks the Python for likely bugs with `ruff` (from `requirements-dev.txt`; its settings are in `pyproject.toml`), and the `a2kit` shell script with `shellcheck` if it's installed.
 
@@ -779,7 +785,7 @@ If the cause isn't clear, narrow it down in order: `./a2kit doctor` (your comput
 |---|---|---|
 | 0 | 2 | Magic `A2` |
 | 2 | 1 | Format version (currently 1; the programs refuse a mismatch) |
-| 3 | 1 | Block type: 1 hi-res image, 2 double hi-res image (reserved), 3 video, 4 audio, 5 effect (reserved) |
+| 3 | 1 | Block type: 1 hi-res image, 2 double hi-res image (reserved), 3 video, 4 audio, 5 effect (reserved), 6 Mockingboard audio (laid out like 4, each sample an AY volume level) |
 | 4 | 2 | Payload length |
 | 6 | 2 | Cycle budget per frame (audio blocks: 128, the speaker player's cycles per sample) |
 
@@ -828,7 +834,8 @@ A frame mark that changes page first shows the page the frame before it was draw
 | `$1300–$13FF` | Video player: the fast block after a page change |
 | `$1400–$15F7` | Video player: fast blocks, continued (copies, preloaded blocks, the language card, stores) |
 | `$1600–$18F3` | Video player: fast block drawing, its tables and its code (each on a page of its own, so the timing never changes) |
-| `$1900–$1FFF` | **Free** (1.75K; `lcprobe` uses `$1200–$14A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
+| `$1900–$1AB4` | Mockingboard player, uploaded with a show that plays sound on a Mockingboard |
+| `$1B00–$1FFF` | **Free** (1.25K; `lcprobe` uses `$1200–$14A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
 | `$2000–$3FFF` | Hi-res page 1 (the video player puts `$9B` in its screen holes) |
 | `$4000–$5FFF` | Hi-res page 2 (second show image; video with `--flip`, and the video player clears it, with `$9B` in the screen holes, when it starts; `ping` scratch space) |
 | `$6000–$BFFF` | Sound data (96 pages of 256 bytes, about 6.2 s), and a show's third and later pictures, packed. Before the sound is sent, packed pictures go here to be unpacked. A video's preloaded fast blocks (`--preload`) go after its sound |
