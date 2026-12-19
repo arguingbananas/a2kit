@@ -6,7 +6,7 @@ New here? Start with the [Quick Start](QUICKSTART.md). This manual covers every 
 1. [Concepts](#1-concepts)
 2. [Setup](#2-setup)
 3. [`a2kit image`](#3-a2kit-image): pictures
-4. [`a2kit audio`](#4-a2kit-audio): sound
+4. [`a2kit audio`](#4-a2kit-audio): sound, and [`a2kit music`](#a2kit-music): chip music
 5. [`a2kit video`](#5-a2kit-video): animation
 6. [`a2kit show`](#6-a2kit-show): picture-and-sound shows
 7. [`a2kit send`](#7-a2kit-send): upload one block
@@ -227,13 +227,28 @@ You **don't** need to run it before using sound in a show or video, because thos
 
 **Mockingboard sound:** a Mockingboard (usually in slot 4) has two AY-3-8910 sound chips. They are made for music, but a chip's volume setting can also play recorded sound: with its tone and noise switched off, a channel's output simply follows its volume, so writing a new volume every 128 cycles plays samples at the same 7,972 a second as the speaker. `--mockingboard` turns each sample into one of the chip's 16 volume steps instead of a click width. The steps are spaced about 3 dB apart rather than evenly, so each sample takes the nearest step, and the small error left over is carried into the next sample, which hides the stepping much as dithering does (`--no-dither` turns that off). The sound rises from silence over its first 0.03 s and falls back over its last 0.03 s, so it doesn't start or end with a click. Both chips play it, so it comes out of both sides.
 
-Compared with the speaker, it takes the same memory, the same time to upload and the same whole CPU while it plays, but it has no whine at the sample rate, and it comes out of the card's own audio output, which can go to an amplifier. On a card that emulates a Mockingboard, the emulation has to apply each volume write when it happens. The A2Pico's original firmware, a2picoMb, applies them in batches every 1.5 ms, which smears the sound; the a2picoMb-dataport firmware applies them on time from its 2026-12-11-dp2 release. On the tested Apple II+ with an A2Pico in slot 5, recordings of the card's output matched `--preview` closely (waveform correlation about 0.9). Only shows play it so far (`mockingboard = SLOT` on an audio scene); videos still use the speaker.
+Compared with the speaker, it takes the same memory, the same time to upload and the same whole CPU while it plays, but it has no whine at the sample rate, and it comes out of the card's own audio output, which can go to an amplifier. On a card that emulates a Mockingboard, the emulation has to apply each volume write when it happens. The A2Pico's original firmware, a2picoMb, applies them in batches every 1.5 ms, which smears the sound; the a2picoMb-dataport firmware applies them on time from its 2026-12-11-dp2 release. On the tested Apple II+ with an A2Pico in slot 5, recordings of the card's output matched `--preview` closely (waveform correlation about 0.9). Only shows play recorded sound this way (`mockingboard = SLOT` on an audio scene); videos use the speaker for recorded sound, and can carry [chip music](#5-a2kit-video) on a Mockingboard instead (`video --music`).
+
+### `a2kit music`
+
+**What it does:** reads a chip-music file (YM or VGM, see *With music on a Mockingboard* in [`a2kit video`](#5-a2kit-video)), says how long it is and how much of the line it takes, and with `--preview` writes what the Mockingboard will play.
+
+```bash
+./a2kit music examples/tune.ym --preview out/tune.wav
+```
+
+`examples/tune.ym` is an original 16-second tune that `examples/make_examples.py` generates, the length of `balloon.gif`.
+
+| Option | Meaning |
+|---|---|
+| `--preview FILE.wav` | Render the tune, rescaled to the Mockingboard's clock as `video --music` sends it, through a model of the AY-3-8910: its square-wave tones, its noise generator, its 16 envelope shapes and its volume curve, at 44.1 kHz. |
+| `--max-seconds N` | Only the first N seconds. |
 
 ---
 
 ## 5. `a2kit video`
 
-**What it does:** turns an animation into a *delta stream*: for each frame, only the screen bytes that changed. It can also add sound.
+**What it does:** turns an animation into a *delta stream*: for each frame, only the screen bytes that changed. It can also add sound, or music for a Mockingboard.
 
 **Why deltas:** a full screen is 8 KB but the cable carries about 1.9 KB a second at 19200 baud (about 11.5 KB at 115200). So each frame gets a small byte budget (about 300 bytes at 6 frames a second, about 1,800 at 115200),
 spent on the changes that matter most first. Anything that doesn't fit stays pending and is sent on later frames, so the picture catches up rather than losing detail for good.
@@ -262,6 +277,26 @@ that play between frames while the computer stays silent for a moment. Nothing i
 - the sound plays **in order, chopped into chunks** spread through the clip; it is not lined up with specific frames;
 - the show runs **longer than the video alone**, by the length of the sound plus a short pause (0.05 s) per burst; the summary line gives the total;
 - the sound is uploaded first and lives in memory, so clips with sound **need `--install`** when streamed, and the whole sound must fit in about 6 seconds (about 9 with `--language-card` and a [language card](#a2kit-lcprobe)).
+
+**With music on a Mockingboard**
+
+```bash
+./a2kit music examples/tune.ym --preview out/tune.wav
+./a2kit video examples/balloon.gif -o out/balloon_music.a2v --fps 10 --colour --music examples/tune.ym --mockingboard 4
+./a2kit stream out/balloon_music.a2v --port /dev/ttyUSB0 --install
+```
+
+A Mockingboard makes the music itself: its two AY-3-8910 chips play tones, noise and envelopes, and only need a few register changes about 50 times a second. So the music plays **under the picture, with no pauses**, unlike speaker sound. The computer sends each moment's register changes as they fall due, slipped in between the picture's own commands, and the player passes them to the card as they arrive. Music takes about 300 bytes a second of the line (under 3% at 115200), and the encoder leaves that much room in each frame.
+
+- **Where the music comes from:** chip-music files made for the same sound chip. **YM** files (`YM2!`, `YM3!`, `YM3b`, `YM5!`, `YM6!`: register dumps from the Atari ST, Amstrad CPC, ZX Spectrum and others) and **VGM** files (`.vgm`, or gzipped `.vgz`) with AY-3-8910 or YM2149 writes. Most YM files come packed as LHA archives: unpack them first (`lha x tune.ym`, or `7z x tune.ym`). a2kit rescales the tune's notes to the Mockingboard's 1.02 MHz clock, so it plays at its own pitch (notes too low for the chip are raised, with a note). YM5/YM6 special effects (digidrums, SID voices, sync buzzer) and a VGM's second AY are left out.
+- **Both sides:** these tunes are written for one chip, so both of the card's chips play the same thing.
+- **Hear it first:** [`a2kit music TUNE --preview FILE.wav`](#a2kit-music) renders it through a model of the chip.
+- **Length:** the music is cut where the video ends, and its last command sets the volumes to 0. The player also silences the card when the video ends or a key stops it.
+- **Timing:** each moment's changes go out at their time, or at the next point where a picture command ends. Without `--flip`, that is within a few milliseconds. With `--flip`, the player can't take music while it draws a fast block from memory, so a moment due then goes a little before or after, whichever is nearer: up to about 40 ms in the busiest stretches of `balloon.gif`. The summary line gives the range for each clip.
+- **Not with `--audio`:** speaker bursts would stop the music, so the two can't go together.
+- **Streaming:** clips with music need `--install`, which also uploads the small music player (176 bytes, to `$1B00`).
+
+On the tested Apple II+ with an A2Pico emulating the Mockingboard in slot 5 (a2picoMb-dataport 2026-12-11-dp3), `balloon.gif` with `examples/tune.ym` played with the picture as usual, plain and with `--flip --preload`, and the music in time: in recordings of the card's output the notes were the tune's, and the drum hits after the first kept the tune's spacing to within a millisecond all the way through (the first came about 0.03 s early, which the card's own timing seems to cause).
 
 **In colour**
 
@@ -341,6 +376,8 @@ The upload takes about 3 seconds more (4.5 with the card). The summary line says
 | `--preload-share benefit` / `first` | With `--preload`: share the memory out where it smooths playback the most per byte (`benefit`, the default; slower to convert), or to the busy frames in order (`first`). See *Preloading the busiest moments* above. |
 | `--scrub N` | Re-send N screen bytes every frame in a rotating sweep, which repairs damage after a lost byte (a full sweep takes 8192÷N frames). Off by default; 8–16 is cheap insurance on a shaky link. |
 | `--audio FILE.wav` | Add sound, played in bursts between frames. |
+| `--music TUNE` | Add music from a YM or VGM file, played on a Mockingboard under the picture (see *With music on a Mockingboard* above). Can't be used with `--audio`. |
+| `--mockingboard SLOT` | The Mockingboard's slot, 1–7, for `--music` (default 4). |
 | `--language-card` | With `--audio`, allow up to about 9 seconds of sound, the last 3 in a [language card](#a2kit-lcprobe); with `--preload`, preload into the card too (12 KB more). Stream the clip with `--language-card` too. |
 | `--burst-pages N` | Length of each sound burst in 64 ms units (default 1, at most 127). The encoder raises it if there would be more bursts than frames; a clip whose sound would need bursts longer than 127 units (8.1 s) is refused: use more frames or shorter sound. |
 | `--gain N` | Only with `--audio`. Volume multiplier, as in [`a2kit audio`](#4-a2kit-audio) (default 1.0). Values above 1 clip. |
@@ -472,7 +509,7 @@ Each `[[scene]]` has exactly one of `image`, `audio` or `wait`, and only the key
 1. Convert a clip with `a2kit video` and check that it reports 0 unsent bytes.
 2. Make sure the receiver is listening (boot disk: it is; typed in: `0800G`).
 3. Run: `./a2kit stream out/bounce.a2v --port /dev/ttyUSB0 --install`.
-4. `--install` uploads the video player (and the sound, if the clip has any), starts it, and then streams the frames. The Apple II clears the screen and the animation paints in; the first moments may look rough while the screen fills.
+4. `--install` uploads the video player (and the sound, or the Mockingboard music player, if the clip has either), starts it, and then streams the frames. The Apple II clears the screen and the animation paints in; the first moments may look rough while the screen fills.
 5. The video ends by itself. Press any key on the Apple II to stop early.
 
 **Usage:** `./a2kit stream FILE --port PORT [options]`
@@ -481,7 +518,7 @@ Each `[[scene]]` has exactly one of `image`, `audio` or `wait`, and only the key
 |---|---|
 | `--port PORT` | Serial port (required). |
 | `--baud N` | Line speed: must match the receiver, 115200 (default) or 19200 with `a2kit-boot-19200.dsk`. `A2KIT_BAUD` sets the default. |
-| `--install` | Upload the video player (and any sound) first. Use it every time unless the player is already running. **Required** for clips with sound. |
+| `--install` | Upload the video player (and any sound) first. Use it every time unless the player is already running. **Required** for clips with sound or music. |
 | `--rtscts` | Hardware flow control on your port. |
 | `--language-card` | Needed for a clip made with `video --language-card`: uploads the part of the sound past 6.2 s, and preloaded blocks past `$BFFF`, to a [language card](#a2kit-lcprobe). |
 
@@ -491,6 +528,7 @@ Each `[[scene]]` has exactly one of `image`, `audio` or `wait`, and only the key
 - The player checks the stream as it goes, discards a damaged frame and carries on at the next one, but it can't ask for a resend. Use `--scrub` when you encode if your link is shaky.
 - If `stream` warns that frames run behind, the clip's byte budget is too high for your link: re-encode with a lower `--fps` or `--budget`.
 - For clips with sound, the computer pauses for each sound burst, so total running time is the video length plus the sound length.
+- For clips with Mockingboard music, the computer sends the music's register changes as they fall due, between the frames' commands; nothing pauses.
 
 ---
 
@@ -789,7 +827,7 @@ If the cause isn't clear, narrow it down in order: `./a2kit doctor` (your comput
 | 4 | 2 | Payload length |
 | 6 | 2 | Cycle budget per frame (audio blocks: 128, the speaker player's cycles per sample) |
 
-**Video stream** (`.a2v`): an 8-byte header whose length field holds the *frame count*, one byte of fps, then for each frame a 2-byte length and the frame bytes. Optionally `AU`, a 2-byte length and the sound, then optionally `PL`, a 2-byte address, a 2-byte length and the preloaded fast blocks (`video --preload`), laid out like the sound: past `$BFFF` they carry on at `$D000`, in a language card. `stream` uploads both before starting.
+**Video stream** (`.a2v`): an 8-byte header whose length field holds the *frame count*, one byte of fps, then for each frame a 2-byte length and the frame bytes. Optionally `AU`, a 2-byte length and the sound, then optionally `PL`, a 2-byte address, a 2-byte length and the preloaded fast blocks (`video --preload`), laid out like the sound: past `$BFFF` they carry on at `$D000`, in a language card. `stream` uploads both before starting. Then optionally `MU`, the Mockingboard's slot (1 byte), a 4-byte length and the music (`video --music`): for each moment, its time in microseconds from the start (4 bytes), a length (1 byte) and one music command (below). `stream` sends these between the frames' commands at their times.
 
 **Frame commands** (what the Apple II player understands). Every data byte is below `$80` and every control byte is `$80` or above, which is how the player notices damage. A screen byte's top bit, its palette bit in colour, is therefore not sent with it: `$FC` and `$FD` set it for the literal bytes that follow, and each frame starts with it off.
 
@@ -805,6 +843,8 @@ If the cause isn't clear, narrow it down in order: `./a2kit doctor` (your comput
 | `$7F n c` + 2n bytes | With c = n xor `$2A`: a fast block of 2n bytes, the last one `$A5`. Right after a frame mark that changes page it can copy and draw; elsewhere in a frame it only copies |
 | `$7F l c h` | With c = l xor `$3C`: draw the fast block preloaded at `$6000` + 4×(l + 128×h), in main RAM up to `$BFFF` or in a language card's `$D000–$FEFF` (read only while it's drawn; its bytes must be there too) |
 | `$7F n c l h` + 2n bytes + x | With c = n xor `$66`: store the 2n bytes at `$6000` + 4×(l + 128×h) without drawing (`video --refill`), all of them in main RAM up to `$BFFF` or all in a language card's `$D000–$FEFF` (written with ROM still read). x is the xor of the bytes and `$A5`; a wrong one discards until the next mark. Anything else is refused |
+| `$7F s c` | With c = s xor `$1E`: set up the Mockingboard in slot s (1–7) and silence it. Needs the music player at `$1B00` (`stream --install` uploads it for a clip with music); without it, or with slot 0, the command is refused |
+| `$7F n c` + 2n bytes | With c = n xor `$4B`: n Mockingboard register writes (1–126), each two bytes, r = register×2 + (value and 1) and v = value÷2, written to both AY chips. Before a set-up command the player passes over them, so a set-up lost on the line costs the music but not the picture |
 | `$80 $80` | End of video |
 
 **Fast blocks** are drawn from memory, about six times faster than the line brings bytes, and so have a format of their own. A block has one or two *parts*, each a run of screen bytes followed by its *control part*: a 2-byte address, then entries of two bytes, *s* and *j*. The address is where the part's screen bytes start, or, if it's `$2000–$3FFF` (screen memory, never where a block's bytes are kept), says the part is a *copy*: it has no screen bytes and copies from the page on screen to the same place on the page being drawn, starting at offset address − `$2000`. Each entry moves on *s* bytes, then *j* says what to do: *j* = 250 − 5*n* (*n* = 1–49) writes the next *n* bytes, 250 only moves on, 253 ends the part (a draw part leaves the frame's position there), and 0 goes on to the next page of screen bytes after a page's last one. Every entry is checked to stay on the frame's page. A block received over the line ends with three bytes: where its copy part's and its draw part's control parts start, and `$A5`. A copy only covers bytes the page on screen already has right, so a copied stretch is always right, whatever order the parts run in. The computer stays quiet while a block is drawn, for a time it works out to the cycle from the block (`fast_cycles` and `block_cycles` in `tools/a2hdr.py`, checked against the player in the tests).
@@ -835,7 +875,8 @@ A frame mark that changes page first shows the page the frame before it was draw
 | `$1400–$15F7` | Video player: fast blocks, continued (copies, preloaded blocks, the language card, stores) |
 | `$1600–$18F3` | Video player: fast block drawing, its tables and its code (each on a page of its own, so the timing never changes) |
 | `$1900–$1AB4` | Mockingboard player, uploaded with a show that plays sound on a Mockingboard |
-| `$1B00–$1FFF` | **Free** (1.25K; `lcprobe` uses `$1200–$14A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
+| `$1B00–$1BAF` | Mockingboard music player for videos, uploaded by `stream --install` with a clip that has music |
+| `$1C00–$1FFF` | **Free** (1K; `lcprobe` uses `$1200–$14A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
 | `$2000–$3FFF` | Hi-res page 1 (the video player puts `$9B` in its screen holes) |
 | `$4000–$5FFF` | Hi-res page 2 (second show image; video with `--flip`, and the video player clears it, with `$9B` in the screen holes, when it starts; `ping` scratch space) |
 | `$6000–$BFFF` | Sound data (96 pages of 256 bytes, about 6.2 s), and a show's third and later pictures, packed. Before the sound is sent, packed pictures go here to be unpacked. A video's preloaded fast blocks (`--preload`) go after its sound |
@@ -865,6 +906,7 @@ If a program hits `BRK`, the Monitor saves the registers (PC at `$3A–$3B`; A, 
 | Screen | 280×192, black and white or six colours (140 across), two pages |
 | Sound in a show or video | about 6 seconds in total; about 9 with a language card and `--language-card` |
 | Sound quality | 4 bits at about 7972 Hz (one-bit speaker) |
+| Music in a video | Mockingboard, any length (cut where the video ends); YM or VGM tunes for one AY-3-8910 |
 | Images in a show | 2 on the hi-res pages, plus as many more as fit packed with the sound in `$6000–$BFFF` |
 | Video frame size | about 300 bytes at 6 fps and 19200 baud, about 1,800 at 115200 (budget = baud ÷ 10 ÷ fps × 0.95) |
 | Serial speed | 115200 baud, or 19200 with the 19200 receiver ([2.4](#24-line-speed-115200-or-19200-baud)) |

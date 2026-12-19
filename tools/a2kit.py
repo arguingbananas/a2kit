@@ -3,7 +3,8 @@
 
   a2kit image  PNG -o OUT.a2b        convert an image to an HGR block
   a2kit audio  WAV -o OUT.a2b        convert audio to speaker (or Mockingboard) samples
-  a2kit video  SRC -o OUT.a2v        convert a clip to a delta stream
+  a2kit video  SRC -o OUT.a2v        convert a clip to a delta stream (--music: Mockingboard music under it)
+  a2kit music  TUNE --preview WAV    hear a YM or VGM tune as the Mockingboard will play it
   a2kit show   plan|send SHOW.toml   images + audio scene show
   a2kit send   FILE --port DEV       upload one block through the receiver
   a2kit stream OUT.a2v --port DEV    play a video stream
@@ -44,6 +45,7 @@ TOOLS = {
     "image": ("imgconv", "image -> HGR block"),
     "audio": ("audioconv", "WAV -> speaker or Mockingboard samples"),
     "video": ("videoconv", "clip -> delta stream"),
+    "music": ("music", "YM / VGM tune -> Mockingboard preview"),
     "show": ("show", "scene show: plan / send"),
     "send": ("send", "upload a block"),
     "stream": ("stream", "play a video stream"),
@@ -57,7 +59,7 @@ TOOLS = {
     "disk": ("mkdisk", "bootable receiver disk image"),
     "chargen": ("chargen", "read the character ROM off the screen, for MAME"),
 }
-BINARIES = ("receiver.bin", "sequencer.bin", "video.bin", "lcprobe.bin", "unpack.bin", "screenhold.bin", "mbplay.bin", "boot.bin", "a2kit-boot.dsk",
+BINARIES = ("receiver.bin", "sequencer.bin", "video.bin", "lcprobe.bin", "unpack.bin", "screenhold.bin", "mbplay.bin", "mbvideo.bin", "boot.bin", "a2kit-boot.dsk",
             "receiver-19200.bin", "boot-19200.bin", "a2kit-boot-19200.dsk")
 
 

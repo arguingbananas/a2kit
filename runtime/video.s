@@ -37,6 +37,12 @@
 ;              x (a byte lost or damaged) discards until the next mark. The
 ;              host refills memory a preloaded block was drawn from this way
 ;              with blocks for later frames (videoconv --refill)
+;   $7F s c    with c = s xor $1E: set up a Mockingboard in slot s; and
+;   $7F n c    with c = n xor $4B: n Mockingboard register writes follow,
+;              2n data bytes (both in runtime/mbvideo.s, which must be at
+;              $1B00: music plays under the picture with no pause). Before a
+;              set-up the bytes are passed over, so a lost set-up op costs the
+;              music, not the picture
 ;   $81-$FA    skip (b & $7F) bytes, 1-122
 ;   $FC        palette bit off for the literal bytes that follow (the default
 ;              at each frame start, so a black and white stream never sends it)
@@ -81,6 +87,12 @@ FBUF    = $1300                 ; where a fast block after a page change is stor
 PRELOAD = $60                   ; preloaded fast blocks start at $6000
 QN      = 11                    ; vertical-blank wait: 11 x 41 cycles with no MARK
 SENT    = $A5                   ; the last byte of a fast block after a page change
+OP_MUSIC  = $4B                 ; $7F n c tags for the Mockingboard (mbvideo.s)
+OP_MBINIT = $1E
+MBV       = $1B00               ; mbvideo.s
+MBV_INIT  = MBV
+MBV_WRITES = MBV+3
+MBV_QUIET = MBV+6
 
 ACIA_DATA = $C088
 ACIA_STAT = $C089
@@ -112,7 +124,7 @@ q       = $B8                   ; 2 bytes: fast block screen address less Y (sav
 bp      = $D8                   ; 2 bytes: fast block pointer   Applesoft's; CLV and CLD as opcodes, see fcode)
 zsave   = $1C                   ; 4 bytes: what $B8-$B9 and $D8-$D9 held
 
-        .export lost, ctl, vframe, vframe2, fast, fblock, vsync, frun, chk
+        .export lost, ctl, vframe, vframe2, fast, fblock, vsync, frun, chk, mbon, amus, ainit
         .segment "CODE"
 
 start:
@@ -120,6 +132,7 @@ start:
         sei                     ; audio bursts are cycle-timed
         cld                     ; binary arithmetic (plp restores the caller's mode)
         jsr zsv
+        lsr mbon                ; no Mockingboard until the stream sets one up
         lda #0                  ; clear both HGR pages so the encoder knows
         sta ptr                 ; the starting state is black
         lda #$20
@@ -288,7 +301,7 @@ endop:  jsr getb                ; a real end of stream is $80 $80
         bne lost                ; always
 vdone:  bit TXTSET
         bit LOWSCR              ; page 2 of text is the receiver's memory
-        jsr zrs
+        jsr zrsq
         plp
         rts
 resync: jmp vframe              ; (vframe is out of branch range from here)
@@ -308,9 +321,37 @@ getb:   lda KBD
 quit:   bit KBDSTRB
         bit TXTSET
         bit LOWSCR
-        jsr zrs
+        jsr zrsq
         plp                     ; the php from start
         rts
+
+; $7F s c with c = s xor $1E: set up the Mockingboard in slot s (mbvideo.s,
+; which stream --install uploads to $1B00 with a clip that has music)
+ainit:  lda MBV
+        cmp #$4C                ; its first jmp, and its "MV"
+        bne @no
+        lda MBV+9
+        cmp #'M'
+        bne @no
+        lda MBV+10
+        cmp #'V'
+        bne @no
+        lda apages
+        jsr MBV_INIT
+        ldx #SLOTX
+        bcs @no                 ; slot 0
+        lda #$80
+        sta mbon
+        jmp vop
+@no:    jmp lost
+
+; on the way out: silence the Mockingboard if the stream set it up
+zrsq:   bit mbon
+        bpl @n
+        jsr MBV_QUIET
+@n:     jmp zrs
+
+mbon:   .byte 0                 ; $80 once a $7F s c set the Mockingboard up
 
         .include "speaker.inc"
 
@@ -332,8 +373,13 @@ burst:  jsr getb                ; page count, or the block's address (low part)
         beq lblock
         cmp #$66
         beq storej
-        cmp #$55
-        bne lost2               ; neither: not a real op
+        cmp #OP_MUSIC
+        beq amus
+        cmp #OP_MBINIT
+        bne @nmi
+        jmp ainit
+@nmi:   cmp #$55
+        bne lost2               ; none of them: not a real op
         lda apages
 bplay:  sta apages              ; (Z set for A)
         bne @go
@@ -351,6 +397,23 @@ bplay:  sta apages              ; (Z set for A)
         jmp vop
 
 ctl2:   jmp ctl                 ; (out of branch range from here)
+
+; $7F n c with c = n xor $4B: n Mockingboard register writes (mbvideo.s)
+amus:   bit mbon
+        bpl askip               ; no set-up (lost on the line?): mbvideo may not be there
+        lda apages
+        jsr MBV_WRITES          ; carry set: A is a control byte that broke in
+        bcs ctl2
+askd:   jmp vop
+askip:  lda apages              ; pass over the 2n data bytes, so the picture carries on
+        asl a
+        tay
+        beq askd
+@s:     jsr getb
+        bmi ctl2
+        dey
+        bne @s
+        beq askd                ; (always)
 lost2:  jmp lost
 storej: jmp store
 
