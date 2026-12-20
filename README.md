@@ -64,6 +64,10 @@ mkdir -p out && ./a2kit image examples/logo.png -o out/logo.a2b --preview out/lo
 | `./a2kit build` / `test` / `doctor` | Rebuild the 6502 programs (cc65) / run the tests / check the setup |
 | `./a2kit --version` | Show which version you have ([what changed](CHANGELOG.md)) |
 
+The Mockingboard features (`audio --mockingboard`, `video --music`, `narrate`) have only been tested on an A2Pico card emulating a Mockingboard, not yet on a real one.
+If you own an A2Pico, its firmware and the video tools that need the card are in
+[a2picoMb-dataport](https://github.com/arguingbananas/a2picoMb-dataport); a2kit itself doesn't need one.
+
 ## Layout
 
 | Path | Contents |

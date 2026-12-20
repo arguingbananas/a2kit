@@ -7,6 +7,10 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+- The guides say that the Mockingboard features have only been tested on an A2Pico emulating the
+  card, not yet on a real Mockingboard. Ideas that need an A2Pico moved from the roadmap to
+  a2picoMb-dataport.
+
 ## 2.1.0 (19 December 2026)
 
 - **Narration under a picture.** `a2kit narrate SPEECH.wav --video SRC --port DEV` streams a

@@ -156,15 +156,13 @@ Raises the sound limit from about 6.2 s to about 9.2 s with `--language-card`. M
 
 ### Exploratory
 
-Ideas to investigate, not planned work. The figures are estimates unless they say measured.
+Ideas to investigate, not planned work. The figures are estimates unless they say measured. a2kit is for any Apple II with a serial card; ideas that need an A2Pico card (a Wi-Fi link, clips unpacked on the card) are listed in [a2picoMb-dataport](https://github.com/arguingbananas/a2picoMb-dataport/blob/main/tools/README.md#ideas).
 
-- **A network link through the A2Pico's Wi-Fi.** The card takes data over Wi-Fi and hands it to the 6502 through the data port's byte stream, so the serial line stops being the limit, with no new hardware (an A2Pico2 W). It would allow streamed pieces of any length with faster pictures, and TCP would resend damaged data. It needs firmware work (the combined Mockingboard and data port firmware is a separate project, [a2picoMb-dataport](https://github.com/arguingbananas/a2picoMb-dataport)). Open questions: whether Wi-Fi disturbs the Mockingboard emulation or the card's bus timing, and how steady the delivery is. An Ethernet card (Uthernet II) would do much the same but is more hardware, a 6502 driver and a second transport. Measured so far (19 December, II+): the 6502 read 40 KB/s from the card's stream while playing 6,378 samples a second, 0.2% of them late; with the speech on the serial line, 12.5 KB/s with 4% late. That was raw copying, without decoding or drawing.
-- **Cleaner speech for `narrate`.** Modelled on 20 seconds of a reading (not tried on the Apple II): one volume level a sample puts speech about 7 dB above the noise; the sum of two levels, one on each AY chip, about 23 dB; of three, about 34 dB, probably too slow to share time with a picture. Two levels double the speech data, taking about half the line the picture has now (less of a problem with the picture on the card), and the chips feed left and right, so it may need the sound mixed to mono.
-- **Compression for `narrate`.** Measured on a 158-second reading with a 947-frame animation (file sizes only, nothing run on the Apple II): the picture stream is 421 KB, 224–232 KB with an LZ scheme and 180 KB with zlib, which the card could unpack for the 6502. The speech is 504 KB, and 218 KB as a table of up to 256 short sample runs that the 6502 could look up. It would mostly make clips fit on the card (320 KB) and upload faster. It wouldn't raise the serial-only frame rate, where the 6502's one picture byte per sample is the limit.
+- **Cleaner speech for `narrate`.** Modelled on 20 seconds of a reading (not tried on the Apple II): one volume level a sample puts speech about 7 dB above the noise; the sum of two levels, one on each AY chip, about 23 dB; of three, about 34 dB, probably too slow to share time with a picture. Two levels double the speech data, taking about half the line the picture has now, and the chips feed left and right, so it may need the sound mixed to mono.
 
 ### Mockingboard design
 
-*Partly built: recorded sound in shows (`audio --mockingboard`), music under video (`video --music`) and streamed narration under a picture (`narrate`), all tested on an Apple II+ with an A2Pico emulating the card. The rest is still a plan.*
+*Partly built: recorded sound in shows (`audio --mockingboard`), music under video (`video --music`) and streamed narration under a picture (`narrate`), all tested on an Apple II+ with an A2Pico emulating the card, not yet on a real Mockingboard. The rest is still a plan.*
 
 **Why.** Speaker sound is 1-bit and cycle-timed, and has to be kept in RAM. That caps it at about 6.2 s (9.2 s with the language card), keeps the CPU busy, and brings the whine at the 7,972 Hz sample rate. Longer sound has to be sent in chunks, with a pause for each upload: a 93-second poem took 20 chunks, about 2.9 s apart. Dense music doesn't survive at all. A Hells Bells MIDI rendered for the speaker was muddy with the full band, and its 55–65 Hz bass was inaudible. On a Mockingboard the chips make the sound themselves, so none of these limits apply.
 
@@ -204,7 +202,7 @@ Ideas to investigate, not planned work. The figures are estimates unless they sa
 
 **Before starting.**
 
-- **Hardware:** decide on the card, an original or a modern clone, since the model affects detection and whether a speech chip is present.
+- **Hardware:** try what is already built on a real Mockingboard, an original or a modern clone: so far only an emulated one has been tested. The model also affects detection and whether a speech chip is present.
 - **Timing:** fit it only after the idle crashes are understood. A new card is another device on the bus, and would cloud the canary results. The design, the simulator model and the converters can all be done without the card.
 
 ## 5. Project upkeep
