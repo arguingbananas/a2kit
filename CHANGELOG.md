@@ -7,6 +7,8 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+## 2.1.0 (19 December 2026)
+
 - **Narration under a picture.** `a2kit narrate SPEECH.wav --video SRC --port DEV` streams a
   reading of any length, played on a Mockingboard, together with a black-and-white animation
   that the 6502 draws while it plays: the Apple II takes every byte off the serial card,
@@ -32,7 +34,7 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
   if ffmpeg is interrupted.
 - `image`, `show` and `video`: a photo's EXIF rotation is applied, so a phone picture taken
   in portrait is no longer converted lying on its side.
-- Releases on GitHub are now immutable (from 2.0.1): the tag and the boot disks attached to a
+- Releases on GitHub are now immutable, from this one: the tag and the boot disks attached to a
   release can't be changed after publishing, and the notes list their SHA-256 checksums.
 
 ## 2.0.0 (5 December 2026)
