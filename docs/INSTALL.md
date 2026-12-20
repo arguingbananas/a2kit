@@ -139,7 +139,7 @@ You need no Apple II at all to convert files and look at previews.
   The card's baud DIP switches don't matter: a2kit sets the speed itself (115200 baud, or 19200 with `a2kit-boot-19200.dsk`; 8 data bits, no parity, 1 stop bit). 115200 runs the card's 6551 straight from its crystal, as ADTPro does, and needs no modification; a short, sound cable matters more at that speed.
   Some cards have been refitted with a modern WDC 65C51 chip, which always reports its transmitter as ready. a2kit only ever sends one reply byte at a time, long after the previous one has gone, so it shouldn't be affected, but this is untested.
 - **Display:** any. A monochrome or green-screen monitor shows the pictures best; colour monitors and TVs add coloured fringes to hi-res graphics.
-- **Sound:** the built-in speaker. No sound card is needed (a Mockingboard isn't used).
+- **Sound:** the built-in speaker; no sound card is needed. Optionally a Mockingboard (or a card that emulates one, such as an A2Pico with the a2picoMb-dataport firmware) for recorded sound in shows, music under video, and `narrate`; tested only with the A2Pico in slot 5.
 - **Optional:** a 16K language card in slot 0 (such as Apple's Language Card or the Microsoft RAMCard). With one, shows and videos can hold about 9 seconds of sound instead of 6; check it with `a2kit lcprobe` ([Manual](MANUAL.md#a2kit-lcprobe)).
 - **Not needed:** an 80-column card, or any DOS. (DOS would take memory that sound needs.)
 

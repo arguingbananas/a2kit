@@ -52,6 +52,7 @@ mkdir -p out && ./a2kit image examples/logo.png -o out/logo.a2b --preview out/lo
 |---|---|
 | `./a2kit image` / `audio` / `video` | Convert a picture, a WAV, or an animation (with Mockingboard music under it, from a YM or VGM tune: `video --music`) |
 | `./a2kit music` | Hear a YM or VGM tune as the Mockingboard will play it (`--preview`) |
+| `./a2kit narrate` | Stream a reading of any length on a Mockingboard, with a black-and-white animation drawn by the 6502 as it plays |
 | `./a2kit show plan` / `show send` | Build and send a slideshow with sound (`show.toml`) |
 | `./a2kit ping` | Check the serial link to the Apple II and measure its speed |
 | `./a2kit lcprobe` | Test a language card in slot 0, for about 9 seconds of sound instead of 6 (`--language-card`) |
