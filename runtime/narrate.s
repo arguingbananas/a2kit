@@ -1,0 +1,451 @@
+; narrate.s - a2kit narrated video: speech on a Mockingboard under a hi-res picture,
+; both streamed through the Super Serial Card, decoded and played by the 6502.
+;
+; One pass of the loop per speech sample, paced by the Mockingboard's VIA 1 timer 1
+; running free (144 cycles unless the host sets another period: about 7087 a second).
+; A pass:
+;   1. waits for the timer, clears its flag
+;   2. writes this sample to the left AY's channel A volume (tone and noise off, so
+;      the volume register is the output level)
+;   3. polls the serial card; a byte goes into the ring ($8000-$BFFF, 16 KB)
+;   4. readies the next sample: even passes the high nibble of the byte read ahead,
+;      odd passes its low nibble, and they read the next byte ahead (so the passes
+;      share the work)
+;   5. polls the serial card again
+;   6. does one picture step: a small state machine that takes at most one byte from
+;      the ring (op bytes are the low byte of their handler, all on one page)
+;   7. waits for the next sample's time, polling the serial card
+; The host sends each byte as 8 data bits, mark parity and 2 stop bits: the 6551 (8N1)
+; takes the parity bit for the stop bit, so bytes come at most every 106 cycles, and it
+; holds only one: no stretch of the loop between polls is longer than about 90 cycles,
+; page changes in the ring included (the ring is $80-$BF: only page $C0 has bit 6 set,
+; and ASL turns it back into $80, so a page change is INC, BIT, BVC and maybe ASL).
+; Passes may differ in length: the timer keeps the samples evenly spaced, and a long
+; pass only makes that one sample late (counted in `late`).
+;
+; The host sends one stream in the order the passes use it: on even passes the speech
+; byte, then the picture step's byte if it takes one. The player waits for 16 pages
+; in the ring before it starts; the host keeps the ring ahead from then on.
+;
+; Picture steps (op, operands):  NOP | WAIT n | AT lo hi | COPY n bytes... | FILL n v |
+;   SKIP n | PUT n (d v)... | SHOW1 | SHOW2 | END     (n = 0 means 256. COPY and FILL move
+;   the screen pointer on with each byte; PUT moves it on by d, then stores v there, and
+;   leaves it on that byte)
+; A key stops it. Returns with carry clear, both AYs silent.
+;
+; Build: ca65 -I runtime runtime/narrate.s -o narrate.o
+;        ld65 -C runtime/narrate.cfg narrate.o -o narrate.bin
+
+rp      = $06                   ; 2 bytes: ring read pointer (low byte 0); Y is the index
+nib     = $08                   ; the next sample's volume
+sbyte   = $09                   ; the byte whose low nibble comes next
+nbyte   = $0A                   ; the byte read ahead
+cnt     = $0B                   ; picture step counter
+fval    = $0C                   ; FILL's value
+spage   = $0D                   ; (set-up only) the slot's page
+wp      = $0E                   ; 2 bytes: ring write pointer, used as (wp,x) with X = 0
+sp      = $10                   ; 2 bytes: the screen pointer, used as (sp,x) with X = 0
+lz      = $12                   ; 3 bytes: late samples (copied to `late` at the end)
+
+        .include "config.inc"   ; SLOT: the Super Serial Card's
+ACIA_D  = $C088 + SLOT * 16     ; absolute, not ,x: X stays 0 for (wp,x) and (sp,x)
+ACIA_S  = $C089 + SLOT * 16
+KBD     = $C000
+KBDSTRB = $C010
+TXTCLR  = $C050
+MIXCLR  = $C052
+PAGE1   = $C054
+PAGE2   = $C055
+HIRES   = $C057
+
+RING    = $80                   ; ring: pages $80-$BF
+PREFILL = 40                    ; pages in the ring before the first sample (10 KB: the
+                                ; host's lead is built before play starts, not during it)
+
+V_ORB   = $00                   ; VIA registers (VIA 1 at $Cn00, VIA 2 at $Cn80)
+V_ORA   = $01
+V_DDRB  = $02
+V_DDRA  = $03
+V_T1CL  = $04
+V_T1CH  = $05
+V_T1LL  = $06
+V_ACR   = $0B
+V_IFR   = $0D
+V_IER   = $0E
+VIA2    = $80
+VB      = $C400                 ; written for slot 4: start patches the high bytes (ptab)
+
+AY_INACTIVE = 4
+AY_LATCH    = 7
+AY_WRITE    = 6
+AY_RESET    = 0
+PERIOD      = 144               ; cycles per sample (the default)
+THR         = 50                ; see the wait
+DRAIN       = 90                ; see drain
+
+; Poll the serial card; a byte goes into the ring (X = 0). 9 cycles with nothing, 22 with a
+; byte, 33 or 38 at a page change. Leaves A changed.
+.macro  POLL
+        .local  @no
+        lda ACIA_S
+        and #8
+        beq @no
+        lda ACIA_D
+        sta (wp,x)
+        inc wp
+        bne @no
+        inc wp+1
+        bit wp+1
+        bvc @no
+        asl wp+1                ; $C0 -> $80
+@no:
+.endmacro
+
+; A = the next ring byte: 10 cycles, 21 or 26 at a page change.
+.macro  RD
+        .local  @k
+        lda (rp),y
+        iny
+        bne @k
+        inc rp+1
+        bit rp+1
+        bvc @k
+        asl rp+1
+@k:
+.endmacro
+
+        .segment "CODE"
+entry:  jmp start
+slot:   .byte 4                 ; $0C03: the Mockingboard's slot (1-7), set by the host
+late:   .byte 0, 0, 0           ; $0C04: samples that came late (the pass ran over)
+status: .byte 0                 ; $0C07: 0 running, 1 END, 2 key, 3 no card slot
+period: .byte PERIOD-2          ; $0C08: timer latch: cycles per sample, less 2 (set by the host)
+
+start:  sei
+        cld
+        bit KBDSTRB             ; forget a key pressed before
+        lda #0
+        sta lz
+        sta lz+1
+        sta lz+2
+        lda slot
+        and #7
+        bne @ok
+        lda #3
+        sta status
+        clc
+        rts
+@ok:    ora #$C0
+        sta spage
+        ldx #0
+@pat:   lda ptab,x
+        sta wp
+        lda ptab+1,x
+        sta wp+1
+        ldy #0
+        lda spage
+        sta (wp),y
+        inx
+        inx
+        cpx #ptabn
+        bne @pat
+        ; both AYs: ports out, reset, then the left one ready for samples
+        lda #$FF
+p01:    sta VB+V_DDRA
+p02:    sta VB+VIA2+V_DDRA
+        lda #7
+p03:    sta VB+V_DDRB
+p04:    sta VB+VIA2+V_DDRB
+        lda #AY_RESET
+p05:    sta VB+V_ORB
+p06:    sta VB+VIA2+V_ORB
+        lda #AY_INACTIVE
+p07:    sta VB+V_ORB
+p08:    sta VB+VIA2+V_ORB
+        lda #7                  ; mixer: tones and noise off
+        ldx #$3F
+        jsr ayset
+        lda #8                  ; channel A volume: latched for the whole play
+p09:    sta VB+V_ORA
+        lda #AY_LATCH
+p10:    sta VB+V_ORB
+        lda #AY_INACTIVE
+p11:    sta VB+V_ORB
+        ; the screen: hi-res page 1, full screen
+        bit HIRES
+        bit MIXCLR
+        bit PAGE1
+        bit TXTCLR
+        ; the timers: free running, no VIA interrupts. VIA 2's timer 1, started 4 cycles
+        ; after VIA 1's, is a clock the wait can read without touching VIA 1's flag.
+        lda #$7F
+p12:    sta VB+V_IER
+p13:    sta VB+VIA2+V_IER
+        lda #$40
+p14:    sta VB+V_ACR
+p15:    sta VB+VIA2+V_ACR
+        lda period
+p16:    sta VB+V_T1LL
+p17:    sta VB+VIA2+V_T1LL
+        lda #0
+p18:    sta VB+V_T1CH
+p19:    sta VB+VIA2+V_T1CH
+        ; the ring
+        lda #0
+        sta rp
+        sta wp
+        sta nib
+        sta status
+        lda #RING
+        sta rp+1
+        sta wp+1
+        ldx #0
+        ldy #0
+        lda #<vfetch
+        sta vstep+1
+        lda #<neven
+        sta nstep+1
+pre:    bit KBD
+        bpl @p
+        jmp quitk
+@p:     POLL
+        lda wp+1
+        cmp #RING+PREFILL
+        bne pre
+        RD                      ; the first speech byte, read ahead
+        sta nbyte
+p20:    lda VB+V_T1CL           ; (the timer ran during the prefill)
+        jmp pass
+
+; ---- the pass ----
+; The wait: poll the serial card; if VIA 1's flag is already up (the pass ran over), go
+; at once, counting it late (15 cycles from here to go), so a late pass costs little more
+; than its work and a light pass after it catches up. Else, while VIA 2's count to the
+; sample is THR or more (and VIA 1's flag still down: the time may come between the two
+; reads), poll again; then watch VIA 1's flag closely, so the sample is at most 6 cycles
+; late. A pass that gets here just before its time is at most 6 cycles worse off than
+; one just after. A turn of the loop with a byte (43 cycles) is shorter than the window
+; (THR less VIA 2's 4 cycles' lag), so it can't step over it. From the last poll to the
+; one after the sample is at most about 90 cycles.
+pass:   POLL
+p38:    bit VB+V_IFR            ; T1 is bit 6
+        bvs golate
+pw:
+p21:    lda VB+VIA2+V_T1CL
+        cmp #THR
+        bcc tight
+p22:    bit VB+V_IFR
+        bvs golate              ; (the time came just now)
+        POLL
+        jmp pw
+golate: inc lz
+        bne go
+        inc lz+1
+        bne go
+        inc lz+2
+        bne go                  ; (always, short of 16 million)
+tight:
+p23:    bit VB+V_IFR
+        bvc tight
+go:
+p27:    lda VB+V_T1CL           ; clears VIA 1's flag (now: a pass that ran over by most of
+        lda nib                 ; a period mustn't clear the next one's)
+p24:    sta VB+V_ORA
+        lda #AY_WRITE
+p25:    sta VB+V_ORB
+        lda #AY_INACTIVE
+p26:    sta VB+V_ORB
+        POLL                    ; poll 1
+nstep:  jmp neven               ; the next sample (self-modified: neven, nodd)
+neven:  lda nbyte               ; 26 cycles
+        sta sbyte
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        sta nib
+        lda #<nodd
+        sta nstep+1
+        bne pp2                 ; (always)
+nodd:   lda sbyte               ; 30 cycles, 41 or 46 at a page change
+        and #$0F
+        sta nib
+        RD
+        sta nbyte
+        lda #<neven
+        sta nstep+1
+pp2:    POLL                    ; poll 2
+vstep:  jmp vfetch              ; the picture step: its low byte is the state
+
+; A = register, X = value, left AY (set-up only)
+ayset:
+p28:    sta VB+V_ORA
+        lda #AY_LATCH
+p29:    sta VB+V_ORB
+        lda #AY_INACTIVE
+p30:    sta VB+V_ORB
+p31:    stx VB+V_ORA
+        lda #AY_WRITE
+p32:    sta VB+V_ORB
+        lda #AY_INACTIVE
+p33:    sta VB+V_ORB
+        rts
+
+quitk:  bit KBDSTRB
+        lda #2
+        bne quit2
+quit:   lda #1
+quit2:  sta status
+        lda #AY_RESET           ; both AYs silent
+p34:    sta VB+V_ORB
+p35:    sta VB+VIA2+V_ORB
+        lda #AY_INACTIVE
+p36:    sta VB+V_ORB
+p37:    sta VB+VIA2+V_ORB
+        lda lz
+        sta late
+        lda lz+1
+        sta late+1
+        lda lz+2
+        sta late+2
+; Before going back to the receiver, swallow whatever is still coming (stopped by a key,
+; the rest of the stream is on its way; after Ctrl-C, the end of the stopper) until the
+; line has been quiet for about 0.3 s (DRAIN x 256 turns of 14 cycles), so none of it
+; reaches the receiver as a command.
+drain:  ldy #DRAIN
+        ldx #0
+@d:     lda ACIA_S
+        and #8
+        beq @n
+        lda ACIA_D
+        jmp drain
+@n:     dex
+        bne @d
+        dey
+        bne @d
+        clc
+        rts
+
+ptab:   .word p01+2, p02+2, p03+2, p04+2, p05+2, p06+2, p07+2, p08+2, p09+2, p10+2
+        .word p11+2, p12+2, p13+2, p14+2, p15+2, p16+2, p17+2, p18+2, p19+2, p20+2
+        .word p21+2, p22+2, p23+2, p24+2, p25+2, p26+2, p27+2, p28+2, p29+2, p30+2
+        .word p31+2, p32+2, p33+2, p34+2, p35+2, p36+2, p37+2, p38+2
+ptabn   = * - ptab
+
+; ---- picture steps: every state on this page (an op byte, or the state a step leaves
+; for the next pass, is its handler's low byte: the build checks they are all here).
+; Each takes at most one ring byte and at most 37 cycles (page changes aside).
+        .segment "VOPS"
+
+.macro  RDS                     ; RD for the steps: the rare page change in a subroutine
+        .local  @k
+        lda (rp),y
+        iny
+        bne @k
+        jsr rpage
+@k:
+.endmacro
+.macro  NEXT state
+        lda #<state
+        sta vstep+1
+        jmp pass
+.endmacro
+
+vfetch: bit KBD
+        bpl @f
+        jmp quitk
+@f:     RDS
+        sta vstep+1
+        jmp pass
+op_nop: jmp nextf                ; (the rare ops share the tail: 3 cycles more)
+op_show1:
+        bit PAGE1
+        jmp nextf
+op_show2:
+        bit PAGE2
+        jmp nextf
+op_end: jmp quit
+op_wait:
+        RDS
+        sta cnt
+        NEXT s_wait
+s_wait: dec cnt
+        bne @w
+        NEXT vfetch
+@w:     jmp pass
+op_at:  RDS
+        sta sp
+        NEXT s_at2
+s_at2:  RDS
+        sta sp+1
+        NEXT vfetch
+op_copy:
+        RDS
+        sta cnt
+        NEXT s_copy
+s_copy: RDS
+        jmp store               ; (store follows the states, off this page)
+op_fill:
+        RDS
+        sta cnt
+        NEXT s_fillv
+s_fillv:
+        RDS
+        sta fval
+        NEXT s_fill
+s_fill: lda fval
+        jmp store
+op_put:                         ; PUT n, then n pairs: d (bytes to move on), v (the byte)
+        RDS
+        sta cnt
+        NEXT s_pd
+s_pd:   RDS                     ; 30 cycles (41-46 at a page change)
+        clc
+        adc sp
+        sta sp
+        bcc @k
+        inc sp+1
+@k:     NEXT s_pv
+s_pv:   RDS                     ; 33 cycles (or 35)
+        sta (sp,x)              ; (PUT stores in place: the pointer stays on the byte)
+        lda #<s_pd
+        sta vstep+1
+        dec cnt
+        bne @k
+        NEXT vfetch
+@k:     jmp pass
+op_skip:
+        jmp b_skip              ; (rare: its body follows the page)
+vlast:                          ; (states end here)
+
+nextf:  NEXT vfetch
+b_skip: RDS
+        clc
+        adc sp
+        sta sp
+        bcc @k
+        inc sp+1
+@k:     NEXT vfetch
+
+store:  sta (sp,x)              ; 38 cycles from s_copy, 32 from s_fill
+        inc sp
+        bne @s
+        inc sp+1
+@s:     dec cnt
+        bne @k
+        NEXT vfetch
+@k:     jmp pass
+rpage:  inc rp+1                ; (keeps A)
+        bit rp+1
+        bvc @r
+        asl rp+1
+@r:     rts
+
+        .assert >vlast = >vfetch, error, "picture step states must all be on one page"
+        .assert >(vlast-1) = >vfetch, error, "picture step states must all be on one page"
+        .export op_nop, op_wait, op_at, op_copy, op_fill, op_skip, op_show1, op_show2, op_end, op_put
+        .export vfetch, pass, late, status, vstep, go, tight, golate
+        .export s_wait, s_at2, s_copy, s_fillv, s_fill, s_pd, s_pv, neven, nodd   ; (for the tests' profiles)
+        .export nstep
+        .assert >neven = >nodd, error, "neven and nodd must share a page (nstep)"
+        .assert >nodd = >(pp2-1), error, "nodd must not cross a page (nstep)"

@@ -61,7 +61,7 @@ jobs:
         run: |
           make clean
           make all PYTHON=python
-          git diff --exit-code --stat -- '*.bin' '*.dsk' video.lbl
+          git diff --exit-code --stat -- '*.bin' '*.dsk' video.lbl narrate.lbl
 
       - name: Test suite
         run: make test PYTHON=python

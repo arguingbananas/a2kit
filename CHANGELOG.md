@@ -7,6 +7,13 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+- **Narration under a picture.** `a2kit narrate SPEECH.wav --video SRC --port DEV` streams a
+  reading of any length, played on a Mockingboard, together with a black-and-white animation
+  that the 6502 draws while it plays: the Apple II takes every byte off the serial card,
+  plays a sample at each tick of the card's timer and draws each frame's changes between
+  samples. 115200 baud only. Without `--port` it reports how the picture fits and writes
+  previews (`--preview`, `--video-preview`). New built files: `narrate.bin` (uploaded to
+  `$0C00` each time) and `narrate.lbl`.
 - **Mockingboard sound.** `audio --mockingboard` converts a sound for a Mockingboard's
   AY-3-8910 chips instead of the speaker: the same 7,972 samples a second, each one a volume
   step of the chips, with no whine at the sample rate and out of the card's own audio
