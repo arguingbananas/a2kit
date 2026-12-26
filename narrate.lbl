@@ -1,9 +1,6 @@
-al 000D52 .go
-al 000D41 .golate
+al 000D57 .go
+al 000D46 .golate
 al 000C04 .late
-al 000D7F .neven
-al 000D90 .nodd
-al 000D7C .nstep
 al 000F49 .op_at
 al 000F6D .op_copy
 al 000F25 .op_end
@@ -14,7 +11,7 @@ al 000F19 .op_show1
 al 000F1F .op_show2
 al 000FFC .op_skip
 al 000F28 .op_wait
-al 000CFD .pass
+al 000D02 .pass
 al 000F5B .s_at2
 al 000F7F .s_copy
 al 000FAE .s_fill
@@ -23,6 +20,6 @@ al 000FC5 .s_pd
 al 000FDE .s_pv
 al 000F3A .s_wait
 al 000C07 .status
-al 000D4D .tight
+al 000D52 .tight
 al 000F00 .vfetch
-al 000DC2 .vstep
+al 000DCC .vstep

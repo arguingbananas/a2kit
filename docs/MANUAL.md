@@ -406,28 +406,28 @@ The upload takes about 3 seconds more (4.5 with the card). The summary line says
 
 The second line only converts (no `--port`): it reports how the picture fits, and writes what the screen will show and what the card will play. `examples/long.wav` is a scale rather than a voice; any WAV works, and it's meant for speech.
 
-**How the work is shared.** The Apple II does the playing and the drawing; the computer plans. The 6502 takes every byte off the serial card into a 16 KB ring buffer, plays a sample on the card's volume register at each tick of the Mockingboard's timer (6,378 a second with a picture, 7,086 without), and between samples decodes the picture: it draws each frame's changes on the hidden hi-res page (copies, fills, and single scattered bytes) and changes pages at the frame's time. The computer works out which bytes change from frame to frame, and lays the stream out so the 6502 never has more to do between two samples than it has time for: it knows what each of the player's steps costs in cycles (the tests check those numbers against the player), and where a frame would need more, it spreads the frame's changes out, so the picture falls behind its time rather than the sound. The speech is packed two 4-bit samples a byte, about 3,200 bytes a second; the picture takes what's left of the line. The computer sends each byte about a second before it's needed, never so early that the ring could overflow.
+**How the work is shared.** The Apple II does the playing and the drawing; the computer plans. The 6502 takes every byte off the serial card into a 16 KB ring buffer, plays a sample at each tick of the Mockingboard's timer (4,906 a second with a picture, 5,428 without), and between samples decodes the picture: it draws each frame's changes on the hidden hi-res page (copies, fills, and single scattered bytes) and changes pages at the frame's time. The computer works out which bytes change from frame to frame, and lays the stream out so the 6502 never has more to do between two samples than it has time for: it knows what each of the player's steps costs in cycles (the tests check those numbers against the player), and where a frame would need more, it spreads the frame's changes out, so the picture falls behind its time rather than the sound. Each sample is one byte, two volume levels of 4 bits, about 4,900 bytes a second; the picture takes what's left of the line. The computer sends each byte about a second before it's needed, never so early that the ring could overflow.
 
 - **What suits it:** line art and small moving shapes. A frame costs about two samples' time per changed byte, so a scene change is best brought in as a wipe over a couple of seconds; the report says if frames would come late (`frames up to N s late`) and how many cycles late the planner expects any sample to be.
-- **Pictures:** frames folders, animated GIFs, or video files through ffmpeg (as [`a2kit video`](#5-a2kit-video) reads them), at `--fps` (default 6); both hi-res pages start with the first frame. The picture is cut where the speech ends, or shown to its end if it's shorter.
-- **Sound:** the voice is evened out (as [`audio --even-out`](#4-a2kit-audio)) and played on channel A of the first AY chip. The card must apply each volume write when it happens: an A2Pico needs the a2picoMb-dataport firmware, 2026-12-11-dp2 or later (see [Mockingboard sound](#4-a2kit-audio)).
-- **Speech is noisy:** there's a clear hiss over it, and the words can be hard to make out. The sound chip has only 16 volume levels, unevenly spaced, and speech is made by setting that volume for every sample; chip music sounds much cleaner because the chip makes the tones itself. The card plays what `--preview` writes, so listen to the preview to hear what you'll get.
+- **Pictures:** frames folders, animated GIFs, or video files through ffmpeg (as [`a2kit video`](#5-a2kit-video) reads them), at `--fps` (default 5); both hi-res pages start with the first frame. The picture is cut where the speech ends, or shown to its end if it's shorter.
+- **Sound:** the voice is evened out (as [`audio --even-out`](#4-a2kit-audio)) and played on the first AY chip: each sample is the sum of two volume levels, on its channels A and B, so on a stereo card it comes from one side (the left). The card must apply each volume write when it happens: an A2Pico needs the a2picoMb-dataport firmware, 2026-12-11-dp2 or later (see [Mockingboard sound](#4-a2kit-audio)).
+- **Speech sounds like an old phone call:** the words are clear, with some hiss over them. The sound chip has only 16 volume levels, unevenly spaced, and speech is made by setting two of its volumes for every sample; chip music sounds much cleaner because the chip makes the tones itself. The card plays what `--preview` writes, so listen to the preview to hear what you'll get.
 - **Line speed:** 115200 only; 19200 can't carry the speech. The computer must be able to send mark parity (Linux can; a2kit says so before uploading anything if it can't).
 - **A sound cable matters:** unlike uploads, which are checked, the stream has no checksums or resync marks (there's no time for them between samples). The player never misses a byte by its own timing, but a byte damaged on the cable puts every later step out of line, which can scribble over memory and crash the Apple II (Ctrl-Reset, then `PR#6`). Uploads and `ping` passing reliably are a good sign.
 - **Ctrl-C** stops the stream and silences the card; a key on the Apple II stops the player too. Afterwards the receiver answers again. The player and its buffer overwrite the show and video players: use `--install` with the next `stream`.
-- **Tested:** only with an A2Pico emulating the card, not yet with a real Mockingboard. On the Apple II+ with the A2Pico in slot 5 (a2picoMb-dataport 2026-12-11-dp3): a 158-second LibriVox reading under an original 947-frame animation at 6 frames a second played to the end with every scene drawn cleanly, the sound matching `--preview` (no drift over the whole reading), and the receiver answering afterwards.
+- **Tested:** only with an A2Pico emulating the card, not yet with a real Mockingboard. On the Apple II+ with the A2Pico in slot 5 (a2picoMb-dataport 2026-12-11-dp3): a 158-second LibriVox reading under an original animation at 5 frames a second (789 of them) played to the end with every scene drawn cleanly, the speech 16-17 dB above the noise with no drift over the whole reading, and the receiver answering afterwards.
 
 | Option | Meaning |
 |---|---|
 | `--video SRC` | The picture: a folder of frames, an animated GIF or a video file. Without it, only the speech plays. |
-| `--fps N` | Picture frames a second (default 6). |
+| `--fps N` | Picture frames a second (default 5). |
 | `--src-fps N` | Frame rate of the `--video` folder or GIF (default: same as `--fps`). |
 | `--dither MODE` | How grey becomes black and white: `threshold` (default: line art changes least), `ordered` or `atkinson`. |
 | `--crop` / `--invert` | Fill the screen, cutting the edges, rather than pad; swap black and white. |
 | `--mockingboard SLOT` | The Mockingboard's slot, 1–7 (default 4). |
 | `--start S` / `--seconds S` | Where in the WAV to start, and how much to play. |
 | `--gain N` | Louder (above 1) or quieter. |
-| `--period N` | Cycles per sample, 140–257 (default 160 with a picture, 144 without). Lower is clearer speech but leaves less time for the picture. |
+| `--period N` | Cycles per sample, 185–257 (default 208 with a picture, 188 without). Lower is clearer speech but leaves less time for the picture. |
 | `--preview FILE.wav` | Write what the card will play. |
 | `--video-preview FILE.gif` | Write the picture as it will be shown, frame by frame at the times the plan shows them. |
 
@@ -916,7 +916,7 @@ A frame mark that changes page first shows the page the frame before it was draw
 | `$1600–$18F3` | Video player: fast block drawing, its tables and its code (each on a page of its own, so the timing never changes) |
 | `$1900–$1AB4` | Mockingboard player, uploaded with a show that plays sound on a Mockingboard |
 | `$1B00–$1BAF` | Mockingboard music player for videos, uploaded by `stream --install` with a clip that has music |
-| `$0C00–$103F` | `narrate`'s player, uploaded each time over the sequencer and video player (`$0C04–$0C08`: its late-sample count, status and sample period); its ring buffer is `$8000–$BFFF` |
+| `$0C00–$1059`, `$1E00–$1FFF` | `narrate`'s player, uploaded each time over the sequencer and video player (`$0C04–$0C08`: its late-sample count, status and sample period), and the tables it makes; its ring buffer is `$8000–$BFFF` |
 | `$1C00–$1FFF` | **Free** (1K; `lcprobe` uses `$1200–$14A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
 | `$2000–$3FFF` | Hi-res page 1 (the video player puts `$9B` in its screen holes) |
 | `$4000–$5FFF` | Hi-res page 2 (second show image; video with `--flip`, and the video player clears it, with `$9B` in the screen holes, when it starts; `ping` scratch space) |
@@ -948,7 +948,7 @@ If a program hits `BRK`, the Monitor saves the registers (PC at `$3A–$3B`; A, 
 | Sound in a show or video | about 6 seconds in total; about 9 with a language card and `--language-card` |
 | Sound quality | 4 bits at about 7972 Hz (one-bit speaker) |
 | Music in a video | Mockingboard, any length (cut where the video ends); YM or VGM tunes for one AY-3-8910 |
-| Narration (`narrate`) | any length, streamed at 115200: 4 bits at 6,378 Hz with a black-and-white picture (7,086 without), on a Mockingboard |
+| Narration (`narrate`) | any length, streamed at 115200: two 4-bit levels a sample at 4,906 Hz with a black-and-white picture (5,428 without), on a Mockingboard |
 | Images in a show | 2 on the hi-res pages, plus as many more as fit packed with the sound in `$6000–$BFFF` |
 | Video frame size | about 300 bytes at 6 fps and 19200 baud, about 1,800 at 115200 (budget = baud ÷ 10 ÷ fps × 0.95) |
 | Serial speed | 115200 baud, or 19200 with the 19200 receiver ([2.4](#24-line-speed-115200-or-19200-baud)) |

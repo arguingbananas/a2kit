@@ -164,17 +164,29 @@ def run(items, slot=5, key_at=None, max_cycles=60_000_000, period=None, pages=No
 
 
 def lateness(board, vol):
-    """Cycles from each pass's timer tick to its sample write (0-6 on time: the write code takes 19, the wait up to 6 more)."""
+    """Cycles from each pass's timer tick to its sample write (0-6 on time: the write code takes 15, the wait up to 6 more)."""
     first, per = board.t1_first[0], board.t1_period[0]
     assert per
-    return [(c - first) % per - 19 for c, _v in vol]
+    return [(c - first) % per - 15 for c, _v in vol]
 
 
 def nibbles(data):
-    out = []
-    for b in data:
-        out += [b >> 4, b & 15]
-    return out
+    return [(b >> 4, b & 15) for b in data]
+
+
+def gap(board):
+    """Cycles from the first level to the second one, on average"""
+    w = [x[0] for x in board.writes if x[1] == 0 and x[2] in (8, 9)]
+    return sum(q - p for p, q in zip(w[::2], w[1::2])) / (len(w) // 2)
+
+
+def samples(board):
+    """Each sample as (cycle, (first level, second level)), and whether every first one went to the
+    channel the second one before it was on, and every second one to the other, GAP cycles later."""
+    w = [x for x in board.writes if x[1] == 0 and x[2] in (8, 9)]
+    pairs = list(zip(w[::2], w[1::2]))
+    turns = all(p[2] == 8 + k % 2 and q[2] == 9 - k % 2 and 47 <= q[0] - p[0] <= 76 for k, (p, q) in enumerate(pairs))
+    return [(p[0], (p[3], q[3])) for p, q in pairs], turns and len(w) % 2 == 0
 
 
 # ---------------------------------------------------------------------------
@@ -182,7 +194,7 @@ print("--- 1. speech and the line ---")
 import random  # noqa: E402
 rng = random.Random(7)
 n_pass = 9000                                   # about 1.1 s of play
-speech = bytes(rng.randrange(256) for _ in range(n_pass // 2 + 10))
+speech = bytes(rng.randrange(256) for _ in range(n_pass + 10))
 pic = nr.pad_to([], n_pass) + nr.end()
 stream, when = nr.interleave(speech, pic)
 # lead of 3 s: the line runs flat out the whole time (12-bit bytes, 106 cycles apart): the worst case
@@ -193,18 +205,20 @@ r = run(arrivals(stream, times))
 b = r["board"]
 expect(r["status"] == 1 and r["carry"] == 0, "the picture's END stops it, carry clear")
 expect(r["over"] == 0, "no byte lost with the line flat out (%d overruns)" % r["over"])
-vol = [(c, v) for c, chip, reg, v in b.writes if chip == 0 and reg == 8]
+vol, turns = samples(b)
 expect(len(vol) == len(pic), "one sample per pass (%d of %d)" % (len(vol), len(pic)))
-expect([v for _c, v in vol] == ([0] + nibbles(speech))[:len(vol)], "the samples, in order (the first pass plays 0)")
+expect(turns, "two levels a sample, 47-76 cycles apart, the two channels taking turns")
+expect(abs(gap(b) - nr.GAP) < 12, "and on average about what the conversion counts on (%.0f, %d)" % (gap(b), nr.GAP))
+expect([v for _c, v in vol] == ([(0, 0)] + nibbles(speech))[:len(vol)], "the samples, in order (the first pass plays 0)")
 off = lateness(b, vol)
 expect(min(off) >= 0 and max(off) <= 50, "each sample at its time or up to 50 cycles late (%d to %d)" % (min(off), max(off)))
 expect(sum(1 for o in off if o > 6) < len(off) / 50, "fewer than 2%% more than 6 cycles late, line flat out (%d)" % sum(1 for o in off if o > 6))
-expect(abs((vol[-1][0] - vol[1][0]) / (len(vol) - 2) - nr.PERIOD) < 0.01, "on average exactly 128: no tick lost")
+expect(abs((vol[-1][0] - vol[1][0]) / (len(vol) - 2) - nr.PERIOD) < 0.01, "on average exactly one period: no tick lost")
 pg = [q - p for p, q in zip(r["polls"], r["polls"][1:])]
-expect(max(pg) <= 106, "the serial card polled at least every 106 cycles, a 12-bit byte (longest %d)" % max(pg))
+expect(max(pg) <= 98, "the serial card polled every 98 cycles or sooner: a byte is taken 8 later, a 12-bit byte lasts 106 (longest %d)" % max(pg))
 expect(r["zp"][0] == 0 and r["mem"][LB["vstep"] + 2] == LB["vfetch"] >> 8, "set-up as planned (ring read page low byte 0)")
 expect(b.acr == [0x40, 0x40] and b.ier == [0x7F, 0x7F] and b.t1_period == [nr.PERIOD] * 2,
-       "both VIAs' timer 1 free running at 128, VIA interrupts off")
+       "both VIAs' timer 1 free running at the period, VIA interrupts off")
 expect(b.t1_first[1] - b.t1_first[0] == 4, "VIA 2's timer 4 cycles behind VIA 1's")
 expect(b.ddr == {(0, 3): 0xFF, (1, 3): 0xFF, (0, 2): 7, (1, 2): 7}, "both VIAs' ports set")
 expect(not b.stray and not r["stray"], "no stray writes")
@@ -214,7 +228,7 @@ scr = bytes(rng.randrange(128) for _ in range(300))
 pic = (nr.at(0x2100) + nr.copy(scr[:200]) + nr.at(0x4005) + nr.copy(scr[200:])
        + nr.at(0x2300) + nr.fill(256, 0x7F) + nr.skip(10) + nr.fill(5, 0x2A) + nr.show(2) + nr.wait(3) + nr.show(1))
 pic = nr.pad_to(pic, 8600) + nr.end()
-speech2 = bytes(rng.randrange(256) for _ in range(len(pic) // 2 + 2))
+speech2 = bytes(rng.randrange(256) for _ in range(len(pic)))
 stream, when = nr.interleave(speech2, pic)
 times = nr.send_times(when)                 # 1 s lead: flat out only while it builds
 r = run(arrivals(stream, times))
@@ -223,9 +237,9 @@ expect(r["status"] == 1 and r["over"] == 0, "plays to the end, nothing lost")
 expect(bytes(m[0x2100:0x21C8]) == scr[:200] and bytes(m[0x4005:0x4069]) == scr[200:], "COPY puts the bytes where AT said")
 expect(bytes(m[0x2300:0x2400]) == b"\x7F" * 256 and bytes(m[0x240A:0x240F]) == b"\x2A" * 5
        and m[0x2400:0x240A] == [0] * 10 and m[0x240F] == 0, "FILL of 256 and of 5, SKIP between")
-vol = [v for _c, chip, reg, v in r["board"].writes if chip == 0 and reg == 8]
-expect(vol == ([0] + nibbles(speech2))[:len(pic)], "every sample, with the picture drawn alongside")
-off = lateness(r["board"], r["board"].writes and [(c, v) for c, chip, reg, v in r["board"].writes if chip == 0 and reg == 8])
+vol = [v for _c, v in samples(r["board"])[0]]
+expect(vol == ([(0, 0)] + nibbles(speech2))[:len(pic)], "every sample, with the picture drawn alongside")
+off = lateness(r["board"], samples(r["board"])[0])
 print("note: lateness at the usual lead: %d passes more than 6 cycles late of %d, at most %d" % (sum(1 for o in off if o > 6), len(off), max(off)))
 expect(r["late"] < len(off), "(the player's late count is kept)")      # the line is flat out and nearly
 # every step copies here, more than a pass has room for: samples run late (lateness is checked
@@ -233,7 +247,7 @@ expect(r["late"] < len(off), "(the player's late count is kept)")      # the lin
 expect(set(r["board"].resets) and r["board"].resets[-2:][0][1] == 0, "both AYs reset at the end (silent)")
 
 print("--- 3. a key stops it ---")
-pic = nr.pad_to([], 9000) + nr.end()
+pic = nr.pad_to([], 14000) + nr.end()
 stream, when = nr.interleave(speech, pic)
 items = arrivals(stream, nr.send_times(when))
 r = run(items, key_at=START + 1_000_000)
@@ -249,7 +263,7 @@ expect(r["status"] == 3 and not r["board"].writes, "slot 0: does nothing")
 # Ctrl-C on the computer: the stream stops part way and the stopper follows (once the
 # player has started, and once before its prefill was in)
 pic = nr.pad_to([], 40000) + nr.end()
-stream, when = nr.interleave(bytes(rng.randrange(256) for _ in range(20001)), pic)
+stream, when = nr.interleave(bytes(rng.randrange(256) for _ in range(40001)), pic)
 items = arrivals(stream, nr.send_times(when))
 bt = int(nr.FRAME_BITS / 115200 * a2hdr.CPU_HZ)
 for cut in (nr.PREFILL + 3000, 3000):
@@ -282,7 +296,7 @@ def scene(k):
 
 title = scene(0)
 screens = [scene(k) for k in range(1, 8)]
-fps, P4 = 6, nr.PICTURE_PERIOD
+fps, P4 = 5, nr.PICTURE_PERIOD
 rate4 = a2hdr.CPU_HZ / P4
 steps, worst, cyc = nr.picture_steps(screens, fps, period=P4, start_pass=800, first=(title, title))
 expect(worst == 0, "every frame drawn in time (worst %d passes late)" % worst)
@@ -291,7 +305,7 @@ planned = [k for k, st in enumerate(nr.picture_steps.pacer.states) if st == "op_
 expect(len(nr.picture_steps.pacer.states) == len(steps) and len(planned) == len(screens),
        "the plan's states give one page change a frame (as --video-preview times them)")
 steps = nr.pad_to(steps, len(steps) + 50) + nr.end()
-speech4 = bytes(rng.randrange(256) for _ in range(len(steps) // 2 + 2))
+speech4 = bytes(rng.randrange(256) for _ in range(len(steps)))
 stream, when = nr.interleave(speech4, steps)
 times = nr.send_times(when, period=P4)
 expect(nr.underrun(when, times, P4) < -0.2, "every byte in the ring 0.2 s before it is read (%.2f)" % nr.underrun(when, times, P4))
@@ -301,7 +315,7 @@ expect(r["status"] == 1 and r["over"] == 0, "plays to the end, nothing lost")
 same = lambda a, b: all(a[i] == b[i] for i in range(0x2000) if i not in nr.HOLES)   # noqa: E731
 expect(same(m[0x4000:0x6000], screens[-1]) and same(m[0x2000:0x4000], screens[-2]),
        "each page holds the last frame drawn on it")
-vol = [c for c, chip, reg, v in r["board"].writes if chip == 0 and reg == 8]
+vol = [c for c, _v in samples(r["board"])[0]]
 shows = [(c, pg) for c, pg in r["shows"] if c > vol[0]]      # (not the player's own at set-up)
 expect([pg for _c, pg in shows] == [2, 1] * 3 + [2], "pages shown in turn (2, 1, 2, ...)")
 when_pass = [sum(1 for c in vol if c <= sc) - 1 for sc, _pg in shows]
@@ -312,10 +326,12 @@ expect(all(0 <= w - p <= 1 for w, p in zip(when_pass, planned)), "and where the 
        % (when_pass[:3], planned[:3]))
 off = lateness(r["board"], [(c, 0) for c in vol])
 # The planner's model is a bound on the average arrivals; one pass can get a byte more than
-# its share (17 cycles), and the wait's own jitter is up to 6 more.
+# its share (17 cycles), the wait's own jitter is up to 6 more, and once every 256 bytes read
+# the ring's next page takes about 50 (the planner leaves that out).
 over = [o for o in off if o > nr.LIMIT + 17 + 7]
 print("note: frames: %d samples more than 6 cycles late of %d, at most %d" % (sum(1 for o in off if o > 6), len(off), max(off)))
-expect(len(over) <= len(off) // 1000, "samples within the planner's limit, a byte and the jitter (%d over, most %d)"
+expect(len(over) <= len(off) // 256 and max(off) <= nr.LIMIT + 17 + 7 + 50,
+       "samples within the planner's limit, a byte and the jitter, but for the page changes (%d over, most %d)"
        % (len(over), max(off)))
 expect(abs((vol[-1] - vol[0]) / (len(vol) - 1) - P4) < 0.05, "samples on average one period apart: none lost")
 
@@ -330,9 +346,7 @@ _step = MPU.step
 
 def _watch(self):
     if self.pc == L5["go"]:
-        mm = self.memory
-        gos.append((self.processorCycles, inv5.get(mm[L5["vstep"] + 1] | mm[L5["vstep"] + 2] << 8, "?"),
-                    mm[L5["nstep"] + 1] == L5["nodd"] & 0xFF))
+        gos.append((self.processorCycles, inv5.get(self.memory[L5["vstep"] + 1] | self.memory[L5["vstep"] + 2] << 8, "?")))
     return _step(self)
 
 
@@ -342,7 +356,7 @@ for _ in range(12):
               + nr.put([(rng.randrange(1, 100), rng.randrange(256)) for _ in range(30)]) + nr.skip(9)
               + nr.wait(20) + nr.nop() + nr.show(1) + nr.show(2) + nr.at(0x2100))
 steps += nr.end()
-speech5 = bytes(rng.randrange(256) for _ in range(len(steps) // 2 + 2))
+speech5 = bytes(rng.randrange(256) for _ in range(len(steps)))
 stream, when = nr.interleave(speech5, steps)
 MPU.step = _watch
 try:
@@ -350,16 +364,26 @@ try:
 finally:
     MPU.step = _step
 seen = {}
-for (c0, s0, odd), (c1, _s, _o) in zip(gos, gos[1:]):
-    s0 = "op_show" if s0.startswith("op_show") else s0
-    seen.setdefault((s0, odd), []).append(c1 - c0)
+for (c0, s0), (c1, _s) in zip(gos, gos[1:]):
+    seen.setdefault("op_show" if s0.startswith("op_show") else s0, []).append(c1 - c0)
 bad5 = []
-for (st5, odd), cs in seen.items():
+for st5, cs in seen.items():
     usual = max(set(cs), key=cs.count)
-    if st5 in nr.COST and not usual <= nr.COST[st5][odd] <= usual + 4:
-        bad5.append((st5, odd, usual, nr.COST[st5][odd]))
-expect(len(seen) >= 18 and not bad5, "COST matches the player, late passes with nothing arriving (%s)" % bad5)
+    if st5 in nr.COST and not usual <= nr.COST[st5] <= usual + 4:
+        bad5.append((st5, usual, nr.COST[st5]))
+expect(len(seen) >= 16 and not bad5, "COST matches the player, late passes with nothing arriving (%s)" % bad5)
 
+# A picture that is busy for minutes: a drawing pass takes 2 bytes, and the line brings a little less.
+rng2 = random.Random(8)
+scr, scrs = bytearray(0x2000), []
+for _ in range(600):
+    for _ in range(300):
+        scr[rng2.randrange(0x2000)] = rng2.randrange(256)
+    scrs.append(bytes(scr))
+long_steps, worst, _ = nr.picture_steps(scrs, 5, nr.PICTURE_PERIOD, 0)
+_, when = nr.interleave(bytes(len(long_steps) + 1), long_steps + nr.end())
+ahead = -nr.underrun(when, nr.send_times(when, period=nr.PICTURE_PERIOD), nr.PICTURE_PERIOD)
+expect(worst > 1 and ahead > 0.3, "two minutes of a picture that is too busy: frames late, but every byte early (%.2f s)" % ahead)
 print("--- 6. a long stream: the ring wraps with a busy picture ---")
 # (19 Dec: the prefill went out a byte at a time "a second before its pass", so the player
 # started seconds late and the host overran the ring once the picture got busy)
@@ -370,7 +394,7 @@ steps = nr.pad_to([], quiet)
 while len(steps) < quiet + int(4 * rate6):
     steps += nr.at(0x2000 + rng.randrange(0x1F00)) + nr.copy([rng.randrange(256) for _ in range(200)]) + nr.wait(60)
 steps += nr.end()
-speech6 = bytes(rng.randrange(256) for _ in range(len(steps) // 2 + 2))
+speech6 = bytes(rng.randrange(256) for _ in range(len(steps)))
 stream, when = nr.interleave(speech6, steps)
 times = nr.send_times(when, period=P6)
 expect(times[nr.PREFILL - 1] <= nr.PREFILL * nr.FRAME_BITS / 115200 + 1e-9, "the prefill goes out at once")
@@ -378,15 +402,15 @@ peak = nr.ring_peak(when, times, P6)
 expect(len(stream) > 2 * nr.RING_SIZE and peak <= nr.RING_SIZE - 256, "the ring never overfills (%d bytes at most)" % peak)
 r = run(arrivals(stream, times), period=P6, max_cycles=int(len(steps) * P6 * 1.05 + 4e6))
 expect(r["status"] == 1 and r["over"] == 0 and not r["stray"], "plays to the end, nothing lost, no stray writes (%d, %d, %s, %s)" % (r["status"], r["over"], r["stray"][:3], r["runaway"]))
-got = [v for c, chip, reg, v in r["board"].writes if chip == 0 and reg == 8]
-expect(got[:len(steps)] == ([0] + nibbles(speech6))[:min(len(got), len(steps))] and len(got) >= len(steps),
+got = [v for _c, v in samples(r["board"])[0]]
+expect(got[:len(steps)] == ([(0, 0)] + nibbles(speech6))[:min(len(got), len(steps))] and len(got) >= len(steps),
        "every sample right, across the ring's wraps")
 
 print("--- 7. the shortest period ---")
 mp = nr.min_period()
 expect(mp <= nr.PERIOD < nr.PICTURE_PERIOD, "the default periods are allowed (shortest %d)" % mp)
-idle = max(nr.COST["s_wait"]) + nr.ARRIVE * nr.line_per_pass(mp)
-expect(idle < mp and max(nr.COST["s_wait"]) + nr.ARRIVE * nr.line_per_pass(mp - 8) + 8 > mp - 8,
+idle = nr.COST["s_wait"] + nr.ARRIVE * nr.line_per_pass(mp)
+expect(idle < mp and nr.COST["s_wait"] + nr.ARRIVE * nr.line_per_pass(mp - 8) + 8 > mp - 8,
        "below it an idle pass leaves no room to win lateness back (%.0f cycles at %d)" % (idle, mp))
 
 finish("test_narrate")
