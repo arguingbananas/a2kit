@@ -2,12 +2,11 @@
 """narrate.py - narrated video: speech on a Mockingboard under a hi-res picture,
 both streamed through the Super Serial Card and decoded by the 6502 (runtime/narrate.s).
 
-The player makes one pass per speech sample, 144 cycles apart (160 with a picture; the
-Mockingboard's VIA timer keeps time). The stream starts with the first speech byte (read
-before the first pass); then each pass takes, in this order, the next speech byte (odd
-passes only: two 4-bit samples a byte, read one pass ahead) and the byte its picture step
-needs (if any), so the host lays the stream out in exactly that order and sends it ahead
-of the passes.
+The player makes one pass per speech sample, PERIOD cycles apart (the Mockingboard's VIA
+timer keeps time). A sample is the sum of two volume levels, on two channels of one AY.
+Each pass takes, in this order, a speech byte (the next sample's two levels, 4 bits each)
+and the byte its picture step needs (if any), so the host lays the stream out in exactly
+that order and sends it ahead of the passes.
 
 Picture steps (each op below, then one step per operand byte or counted item):
   NOP, WAIT n (n passes), AT addr, COPY bytes, FILL n v, SKIP n, PUT pairs, SHOW1, SHOW2, END
@@ -26,9 +25,11 @@ SLOT_BYTE = 0x0C03              # the Mockingboard's slot
 LATE_ADDR = 0x0C04              # (3 bytes) samples that came late
 STATUS_ADDR = 0x0C07            # 0 running, 1 END, 2 key, 3 no slot
 PERIOD_ADDR = 0x0C08            # cycles per pass, less 2
-PERIOD = 144                    # cycles per pass (one speech sample): the player's default
-PICTURE_PERIOD = 160            # the host's default with a picture: room for a picture step
-RATE = a2hdr.CPU_HZ / PERIOD    # passes a second, about 7972
+PERIOD = 188                    # cycles per pass (one speech sample): the player's default
+PICTURE_PERIOD = 208            # the host's default with a picture: room for a picture step
+RATE = a2hdr.CPU_HZ / PERIOD    # passes a second
+GAP = 55                        # cycles from a sample's first level to its second one: 47, or 64
+                                # when a byte has just come in; which is usual depends on the picture
 RING = 0x8000
 RING_SIZE = 0xC000 - 0x8000     # 16 KB
 PREFILL = 40 * 256              # the player starts once this much is in the ring
@@ -105,16 +106,13 @@ def steps_passes(steps):
 
 def interleave(speech, steps):
     """The stream, in the order the passes take it, and for each byte the pass that takes it.
-    speech: packed sample bytes (two samples each); steps: picture steps (bytes or None),
-    ending with END. Speech past the picture's end is dropped; a picture longer than the
-    speech is played over silence (volume 0)."""
-    out, when = bytearray(speech[:1] or b"\x00"), [0]   # the first speech byte, read ahead
-    sp = 1
+    speech: packed samples (a byte each); steps: picture steps (bytes or None), ending with
+    END. Speech past the picture's end is dropped; a picture longer than the speech is
+    played over silence (volume 0). (Pass k reads sample k, and the next pass plays it.)"""
+    out, when = bytearray(), []
     for k, st in enumerate(steps):
-        if k % 2 == 1:                  # odd passes read the next speech byte ahead
-            out.append(speech[sp] if sp < len(speech) else 0)
-            when.append(k)
-            sp += 1
+        out.append(speech[k] if k < len(speech) else 0)
+        when.append(k)
         if st is not None:
             out.append(st)
             when.append(k)
@@ -136,11 +134,15 @@ def pad_to(steps, n_passes):
     return out
 
 
+QUIET = 0.1                     # seconds; the player waits for 0.3 (DRAIN)
+
+
 def send_times(when, baud=115200, lead=1.0, start_cycles=0, bits=FRAME_BITS, period=None):
     """When to send each byte (seconds from the first byte): the first PREFILL bytes at once
     (the player starts once they're in), then each byte `lead` seconds before its pass,
     never faster than the line and never so early that the ring overflows. Passes start
-    when byte PREFILL-1 has arrived."""
+    when byte PREFILL-1 has arrived. The line is never quiet for more than QUIET: stopped by
+    a key, the player swallows the stream until it is (else the rest would reach the receiver)."""
     rate = a2hdr.CPU_HZ / (period or PERIOD)
     byte_t = bits / baud
     t0 = PREFILL * byte_t + start_cycles / a2hdr.CPU_HZ     # pass 0
@@ -148,6 +150,7 @@ def send_times(when, baud=115200, lead=1.0, start_cycles=0, bits=FRAME_BITS, per
     times, line = [], 0.0
     for j, k in enumerate(when):
         t = 0.0 if j < PREFILL else t0 + k / rate - lead
+        t = min(t, line + QUIET)
         if j >= room:                       # room in the ring: byte j-room must have been read
             t = max(t, t0 + (when[j - room] + 1) / rate)
         t = max(t, line)
@@ -267,31 +270,36 @@ def frame_ops(old, new, page_base):
 
 
 # What a pass costs, in cycles from one sample's write to the next, when it runs late (so
-# nothing is spent waiting), by the picture step it runs and by whether it reads a speech
-# byte (odd passes); every byte that arrives on the serial card costs ARRIVE more. Measured
-# in the simulator (test_narrate checks these against it). The host sends each byte about
-# a second ahead of its pass, so when bytes arrive has little to do with which passes use
-# them: the planner charges every pass for the most the line can bring (line_per_pass).
+# nothing is spent waiting), by the picture step it runs; every byte that arrives on the
+# serial card costs ARRIVE more. Measured in the simulator (test_narrate checks these
+# against it). The host sends each byte about a second ahead of its pass, so when bytes
+# arrive has little to do with which passes use them: the planner charges every pass for
+# the most the line can bring (line_per_pass).
 COST = {
-    "vfetch": (121, 122), "op_at": (120, 120), "op_copy": (119, 120), "op_fill": (119, 120),
-    "op_nop": (110, 110), "op_put": (120, 120), "op_show": (114, 114), "op_skip": (131, 131),
-    "op_wait": (120, 120), "op_end": (114, 114), "s_at2": (119, 120), "s_copy": (135, 136),
-    "s_fill": (128, 129), "s_fillv": (119, 120), "s_pd": (131, 131), "s_pv": (131, 131),
-    "s_wait": (108, 109),
+    "vfetch": 160, "op_at": 158, "op_copy": 158, "op_fill": 158, "op_nop": 148, "op_put": 158,
+    "op_show": 152, "op_skip": 169, "op_wait": 158, "op_end": 152, "s_at2": 158, "s_copy": 174,
+    "s_fill": 167, "s_fillv": 158, "s_pd": 166, "s_pv": 169, "s_wait": 147,
 }
 ARRIVE = 17
+RESERVE = 4                     # cycles a pass left over for what COST leaves out (page changes in the
+                                # ring, about 2 a pass on average): without it a busy stretch falls
+                                # further and further behind the plan
 LIMIT = 30                      # the planner keeps every sample within this many cycles late
                                 # (one picture element from on time can take it about 27 over)
+SPARE = 0.5                     # seconds of the line's bytes the plan may take out of the ring's lead
 
 
 class Pacer:
     """Lays out picture steps pass by pass, keeping a model of how late the samples run
     (debt, in cycles): an op that would take it past `limit` is split or waits behind idle
-    passes, so the 6502 is never asked for more than it can do in time."""
+    passes, so the 6502 is never asked for more than it can do in time. A drawing pass also takes
+    a little more from the ring than the line brings: once that has used up SPARE of the lead
+    (behind, in bytes), idle passes let the line catch up."""
 
     def __init__(self, period=PERIOD, limit=LIMIT, baud=115200):
         self.period, self.limit = period, limit
-        self.arrive = ARRIVE * line_per_pass(period, baud)
+        self.arrive = ARRIVE * line_per_pass(period, baud) + RESERVE
+        self.line, self.spare, self.behind = line_per_pass(period, baud), SPARE * baud / FRAME_BITS, 0
         self.steps, self.debt, self.worst = [], 0, 0
         self.states, self.debts = [], []        # each pass's state, and the debt after it
 
@@ -299,7 +307,7 @@ class Pacer:
         """The debt after these items, from pass k (default: next), and its peak."""
         k, top = len(self.steps) if k is None else k, debt
         for _byte, state in items:
-            c = COST[state][k & 1] + self.arrive
+            c = COST[state] + self.arrive
             debt = max(0, debt + c - self.period)
             top = max(top, debt)
             k += 1
@@ -309,6 +317,7 @@ class Pacer:
         for item in items:
             self.debt, top = self._after([item], self.debt)
             self.worst = max(self.worst, top)
+            self.behind = max(0, self.behind + (1 if item[0] is None else 2) - self.line)
             self.steps.append(item[0])
             self.states.append(item[1])
             self.debts.append(self.debt)
@@ -323,7 +332,13 @@ class Pacer:
                 break
         self._add(items)
 
+    def _line(self):
+        """Idle passes if the line has fallen too far behind."""
+        if self.limit is not None and self.behind > self.spare:
+            self._add(_items("WAIT", 64))
+
     def _put_in(self, items):
+        self._line()
         if self.limit is not None and self._after(items, self.debt)[1] > self.limit:
             self.idle()
         self._add(items)
@@ -332,6 +347,7 @@ class Pacer:
         """An op over a list (COPY bytes, FILL count, PUT pairs): as many as fit in each."""
         per = 2 if name == "PUT" else 1        # passes an element
         while elems:
+            self._line()
             m = min(len(elems), 255 if name == "PUT" else 256)
             if self.limit is not None:
                 full = make(elems[:m])
@@ -386,7 +402,7 @@ def min_period(baud=115200, margin=8):
     room to spare (8 cycles), so lateness can always be won back quickly. Well below it
     every sample plays late, the speech slows and the line overruns the ring."""
     p = 100
-    while max(COST["s_wait"]) + ARRIVE * line_per_pass(p, baud) + margin > p:
+    while COST["s_wait"] + ARRIVE * line_per_pass(p, baud) + margin > p:
         p += 1
     return p
 
@@ -445,8 +461,8 @@ def underrun(when, times, period=PERIOD, baud=115200, bits=FRAME_BITS):
 
 # ---- speech ----
 def speech_levels(path, period=PERIOD, gain=1.0, even_out=True, start=0.0, seconds=None):
-    """AY volume settings (0-15), one per pass, for a WAV file: a2kit's Mockingboard sound
-    (audioconv: resample, even out, error-diffused AY steps) at this player's rate."""
+    """The two AY volume settings (0-15) of each pass, one pair a row, for a WAV file:
+    resampled to this player's rate, evened out and turned into sums of two levels."""
     import audioconv
     import numpy as np
     rate = a2hdr.CPU_HZ / period
@@ -460,24 +476,55 @@ def speech_levels(path, period=PERIOD, gain=1.0, even_out=True, start=0.0, secon
     peak = np.max(np.abs(x)) if len(x) else 0
     if peak > 0:
         x = x / peak * 0.95
-    return audioconv.ay_levels(np.clip(x * gain, -1, 1), True, rate)
+    want = 0.5 + 0.48 * np.clip(x * gain, -1, 1)
+    n = min(int(0.03 * rate), len(want) // 2)       # from silence up to the middle, and back
+    ramp = np.linspace(0, 1, n)
+    want[:n] *= ramp
+    want[len(want) - n:] *= ramp[::-1]
+    return two_levels(want, audioconv.AY_LEVELS, GAP / period)
+
+
+SMOOTH = 0.06                   # what a big step of the second level counts as an error
+
+
+def two_levels(want, table, gap):
+    """Sound (0 to 1) as pairs of volume settings, on two channels that take turns to get the
+    first one; the average of the channels is the output. The second one changes `gap` of a
+    sample later, and until then still puts out the first level of the sample before. The
+    rest of each error goes into the next sample. table: what each setting puts out."""
+    import numpy as np
+    table = np.asarray(table, float)
+    a, b = (v.ravel() for v in np.meshgrid(np.arange(16), np.arange(16), indexing="ij"))
+    now, later = table[a], table[b]
+    fixed = (now + (1 - gap) * later) / 2
+    out, err, before = np.empty((len(want), 2), np.uint8), 0.0, 0.0
+    for i, w in enumerate(want):
+        w += err
+        total = fixed + gap / 2 * before
+        k = int((np.abs(total - w) + SMOOTH * np.abs(later - before)).argmin())
+        out[i] = a[k], b[k]
+        err = w - total[k]
+        before = now[k]
+    return out
 
 
 def pack(levels):
-    """Two levels a byte, high nibble first (an odd one out is followed by silence)."""
-    lv = list(levels) + ([0] if len(levels) % 2 else [])
-    return bytes((lv[i] << 4) | lv[i + 1] for i in range(0, len(lv), 2))
+    """A sample a byte: its first level in the high nibble, its second in the low one."""
+    return bytes(int(a) << 4 | int(b) for a, b in levels)
 
 
 def write_preview(path, levels, period=PERIOD, rate=44100):
-    """What the Mockingboard will play: each level held for its pass."""
+    """What the Mockingboard will play: the two channels' levels, each held until its next."""
     import wave
 
     import audioconv
     import numpy as np
     src = a2hdr.CPU_HZ / period
-    idx = np.minimum((np.arange(int(len(levels) * rate / src)) * src / rate).astype(int), len(levels) - 1)
-    y = audioconv.AY_LEVELS[np.asarray(levels)[idx]]
+    lv = audioconv.AY_LEVELS[np.asarray(levels)]
+    t = np.arange(int(len(lv) * rate / src)) * src / rate
+    i = np.minimum(t.astype(int), len(lv) - 1)
+    second = np.where((t - i >= GAP / period) | (i == 0), lv[i, 1], lv[i - 1, 0])
+    y = (lv[i, 0] + second) / 2
     y = ((y - y.mean()) * 30000).clip(-32767, 32767).astype("<i2")
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
@@ -568,7 +615,7 @@ def main():
                                  "hi-res picture, streamed through the Super Serial Card and played by the 6502.")
     ap.add_argument("wav", help="the speech (WAV)")
     ap.add_argument("--video", help="the picture: a folder of frames, an animated GIF or a video file (ffmpeg)")
-    ap.add_argument("--fps", type=float, default=6.0, help="picture frames a second (default %(default)s)")
+    ap.add_argument("--fps", type=float, default=5.0, help="picture frames a second (default %(default)s)")
     ap.add_argument("--src-fps", type=float, help="frames a second in the --video folder or GIF (default: --fps)")
     ap.add_argument("--dither", choices=("atkinson", "ordered", "threshold"), default="threshold",
                     help="how grey becomes black and white (default threshold: line art changes least)")
@@ -591,7 +638,7 @@ def main():
     if not min_period(a.baud) <= a.period <= 257:
         sys.exit("--period: %d-257 cycles (the player can't keep up with less)" % min_period(a.baud))
     if a.baud < 115200:
-        sys.exit("narrate needs the line at 115200 baud: the speech alone takes about 3,500 bytes a second")
+        sys.exit("narrate needs the line at 115200 baud: the speech alone takes about 5,500 bytes a second")
     rate = a2hdr.CPU_HZ / a.period
     lv = speech_levels(a.wav, a.period, a.gain, True, a.start, a.seconds)
     speech = pack(lv)
