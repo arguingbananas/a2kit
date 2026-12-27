@@ -1,6 +1,6 @@
 # a2kit runtime requirements (Python 3.11 or newer).  Install with:
 #   python3 -m pip install -r requirements.txt
 # For exactly the versions it was tested with, add: -c constraints.txt
-pillow>=13.0      # images, GIFs, previews (13.0 fixes every known Pillow vulnerability)
+pillow>=13.0      # images, GIFs, previews (13.0 has the fixes for all known vulnerabilities but CVE-2026-137940, in ImageMath, which a2kit does not use)
 numpy             # video and audio conversion
 pyserial          # talking to the Apple II over a USB-serial adapter
