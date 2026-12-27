@@ -12,7 +12,9 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 - **Clearer speech in `narrate`.** The words can be understood now: each sample is the sum of two
   volume levels, on two channels of the Mockingboard's first chip, instead of one level. That takes
   the Apple II more time, so there are fewer samples a second (4,906 with a picture, 5,428 without)
-  and the picture's default is 5 frames a second instead of 6; `--period` starts at 185.
+  and the picture's default is 5 frames a second instead of 6. Frames made for 6 a second need
+  `--src-fps 6`, or the picture falls behind the speech. `--period` starts at 185: the old defaults,
+  144 and 160, are refused.
 - `narrate`: a key pressed just after the start no longer leaves the rest of the stream to the receiver.
 - The guides say that the Mockingboard features have only been tested on an A2Pico emulating the
   card, not yet on a real Mockingboard. Ideas that need an A2Pico moved from the roadmap to

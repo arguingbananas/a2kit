@@ -917,7 +917,7 @@ A frame mark that changes page first shows the page the frame before it was draw
 | `$1900–$1AB4` | Mockingboard player, uploaded with a show that plays sound on a Mockingboard |
 | `$1B00–$1BAF` | Mockingboard music player for videos, uploaded by `stream --install` with a clip that has music |
 | `$0C00–$1059`, `$1E00–$1FFF` | `narrate`'s player, uploaded each time over the sequencer and video player (`$0C04–$0C08`: its late-sample count, status and sample period), and the tables it makes; its ring buffer is `$8000–$BFFF` |
-| `$1C00–$1FFF` | **Free** (1K; `lcprobe` uses `$1200–$14A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
+| `$1C00–$1FFF` | **Free** (1K, but `narrate` puts its tables at `$1E00–$1FFF`; `lcprobe` uses `$1200–$14A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
 | `$2000–$3FFF` | Hi-res page 1 (the video player puts `$9B` in its screen holes) |
 | `$4000–$5FFF` | Hi-res page 2 (second show image; video with `--flip`, and the video player clears it, with `$9B` in the screen holes, when it starts; `ping` scratch space) |
 | `$6000–$BFFF` | Sound data (96 pages of 256 bytes, about 6.2 s), and a show's third and later pictures, packed. Before the sound is sent, packed pictures go here to be unpacked. A video's preloaded fast blocks (`--preload`) go after its sound |
