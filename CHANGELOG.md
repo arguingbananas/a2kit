@@ -7,6 +7,8 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+## 2.2.0 (27 December 2026)
+
 - **Clearer speech in `narrate`.** The words can be understood now: each sample is the sum of two
   volume levels, on two channels of the Mockingboard's first chip, instead of one level. That takes
   the Apple II more time, so there are fewer samples a second (4,906 with a picture, 5,428 without)
