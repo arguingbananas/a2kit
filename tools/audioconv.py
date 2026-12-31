@@ -55,13 +55,14 @@ def load_wav(path):
 def lowpass(x, rate, cutoff, taps=255):
     t = np.arange(taps) - (taps - 1) / 2
     h = np.sinc(2 * cutoff / rate * t) * np.hamming(taps)
-    return np.convolve(x, h / h.sum(), mode="same")
+    # (mode="same" would give back 255 samples for a shorter sound)
+    return np.convolve(x, h / h.sum())[(taps - 1) // 2:][:len(x)]
 
 
 def resample(x, rate, target):
     if rate > target:
         x = lowpass(x, rate, 0.45 * target)
-    n_out = int(len(x) * target / rate)
+    n_out = max(1, int(len(x) * target / rate)) if len(x) else 0
     t_out = np.arange(n_out) * rate / target
     return np.interp(t_out, np.arange(len(x)), x)
 

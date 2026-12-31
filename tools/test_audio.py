@@ -47,6 +47,9 @@ expect(np.abs(audioconv.compress(bass + 0.05 * tone, RATE)[1000:-1000]).max() < 
 
 expect(not np.any(audioconv.compress(np.zeros(1000), RATE)), "silence stays silent")
 expect(len(audioconv.compress(np.zeros(0), RATE)) == 0, "an empty clip is fine")
+expect(all(len(audioconv.compress(0.5 * tone[:n], RATE)) == n for n in (1, 2, 100, 254, 255, 256)),
+       "a sound shorter than the filter keeps its length")
+expect(len(audioconv.resample(0.5 * tone[:100], 2 * RATE, RATE)) == 50, "and can be resampled")
 
 # end to end, on something shaped like speech: mostly quiet, with one brief loud syllable
 speech = 0.9 * 10 ** (-30 / 20) * tone
