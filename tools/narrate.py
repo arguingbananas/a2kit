@@ -467,7 +467,10 @@ def speech_levels(path, period=PERIOD, gain=1.0, even_out=True, start=0.0, secon
     import numpy as np
     rate = a2hdr.CPU_HZ / period
     x, wrate = audioconv.load_wav(path)
+    whole = len(x)
     x = x[int(start * wrate):]
+    if not len(x):
+        sys.exit("%s: nothing left to play from there (the sound is %.1f s long)" % (path, whole / wrate))
     if seconds:
         x = x[:int(seconds * wrate)]
     x = audioconv.resample(x, wrate, rate)
@@ -605,10 +608,15 @@ def play(port, stream, times, lead=1.0):
     mark_parity(port, False)
 
 
+SHORTEST = 0.25                 # seconds: a shorter stream has no time to get ahead of the player
+
+
 def main():
     import argparse
     import sys
     import time
+
+    import numpy as np
 
     import send
     ap = argparse.ArgumentParser(description="Narrated video: speech on a Mockingboard under a black-and-white "
@@ -639,8 +647,14 @@ def main():
         sys.exit("--period: %d-257 cycles (the player can't keep up with less)" % min_period(a.baud))
     if a.baud < 115200:
         sys.exit("narrate needs the line at 115200 baud: the speech alone takes about 5,500 bytes a second")
+    if not 0 < a.fps <= 60:
+        sys.exit("--fps must be above 0, and at most 60")
+    if a.src_fps is not None and not 0 < a.src_fps < float("inf"):
+        sys.exit("--src-fps must be positive")
     rate = a2hdr.CPU_HZ / a.period
     lv = speech_levels(a.wav, a.period, a.gain, True, a.start, a.seconds)
+    if len(lv) < SHORTEST * rate:           # a very short sound: silence after it
+        lv = np.vstack([lv, np.zeros((int(SHORTEST * rate) - len(lv), 2), lv.dtype)])
     speech = pack(lv)
     first = None
     if a.video:
@@ -656,7 +670,6 @@ def main():
         if a.video_preview:
             shows = [k for k, st in enumerate(picture_steps.pacer.states) if st == "op_show"]
             times = [0.0] + [k / rate for k in shows] + [len(steps) / rate]
-            import numpy as np
             import videoconv
             videoconv.write_preview(a.video_preview, [np.frombuffer(sc, dtype=np.uint8) for sc in screens[:len(shows) + 1]],
                                     [t1 - t0 for t0, t1 in zip(times, times[1:])])

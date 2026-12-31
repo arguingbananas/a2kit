@@ -183,6 +183,23 @@ r = run("lcprobe")
 check("lcprobe without --port fails cleanly", r.returncode == 2 and "--port" in r.stderr)
 r = subprocess.run(CLI + ["show", "plan", "nope.toml"], capture_output=True, text=True, cwd=tmp, env={**os.environ, "A2KIT_DEBUG": "1"})
 check("A2KIT_DEBUG=1 shows the full traceback", r.returncode != 0 and "Traceback" in r.stderr)
+# narrate: sounds too short for its filter and its head start, and options that can't work
+w = wave.open(P("tiny.wav"), "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+w.writeframes((0.6 * np.sin(2 * np.pi * 440 * t[:220]) * 32767).astype("<i2").tobytes()); w.close()
+for extra in ([], ["--video", "frames"]):
+    r = run("narrate", "tiny.wav", *extra)
+    check("narrate plays 0.01 s of sound%s" % (" under a picture" if extra else ""), r.returncode == 0 and "0.3 s of speech" in r.stderr, r.stderr[-200:])
+r = run("audio", "tiny.wav", "--even-out", "-o", "tiny.a2b"); check("so does audio --even-out", r.returncode == 0, r.stderr[-200:])
+w = wave.open(P("one.wav"), "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+w.writeframes(b"\0\x40"); w.close()
+for extra in ([], ["--mockingboard"], ["--even-out"]):
+    r = run("audio", "one.wav", "-o", "one.a2b", "--preview", "one-preview.wav", *extra)
+    check(" ".join(["audio takes a single sample", *extra]), r.returncode == 0 and os.path.getsize(P("one.a2b")) > 200, r.stderr[-200:])
+r = run("narrate", "one.wav"); check("and so does narrate", r.returncode == 0, r.stderr[-200:])
+for extra, says in ((["--fps", "0"], "--fps must be above 0"), (["--fps", "nan"], "--fps must be above 0"),
+                    (["--src-fps", "0"], "--src-fps must be positive"), (["--start", "9"], "nothing left to play")):
+    r = run("narrate", "s.wav", "--video", "frames", *extra)
+    check("narrate refuses %s %s" % tuple(extra), r.returncode != 0 and says in r.stderr and "Traceback" not in r.stderr, r.stderr[-200:])
 # an older Python (faked: sys.version_info set to 3.10) gets one clear line, from a2kit and from show.py run on its own
 for script in ("a2kit.py", "show.py"):
     fake = ("import runpy, sys; sys.version_info = (3, 10, 0, 'final', 0); sys.argv = [%r, '--help']; "

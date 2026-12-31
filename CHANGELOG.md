@@ -7,6 +7,11 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+- `narrate` plays sounds shorter than 0.08 s, which ended in a Python error or a wrong message about the
+  picture. `audio --even-out` and `even_out` in shows had the same error, below about 0.03 s.
+- `narrate`: `--fps 0`, other impossible frame rates and a `--start` after the end of the sound are refused
+  with a plain message.
+
 ## 2.2.0 (27 December 2026)
 
 - **Clearer speech in `narrate`.** The words can be understood now: each sample is the sum of two
