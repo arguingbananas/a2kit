@@ -63,7 +63,7 @@ SPELL = "\x01"                                     # between letters that are sa
 
 def money(m):
     """$3.50, $1, $5 million, $5m"""
-    whole, cents, size = m[1].replace(",", ""), m[2], m[3]
+    whole, cents, size = m[1].replace(",", ""), m[2], m[3] or m[4]
     size = {"k": "thousand", "m": "million", "b": "billion", "bn": "billion"}.get(size.lower(), size) if size else ""
     if size:
         return "%s %s dollars" % (spoken_number(whole + (cents or "")), size)
@@ -81,7 +81,7 @@ def phrases(text):
         text = text.lower()
     text = re.sub(r"\b((?:[A-Za-z]\.){2,})(\s+[A-Z]|\s*$)?", lambda m: SPELL.join(m[1].upper().strip(".").split("."))
                   + (". " + m[2].strip() if m[2] is not None and len(m[1]) < 5 else " " + (m[2] or "").strip()), text)     # p.m., U.S.A.
-    text = re.sub(r"\$(\d+(?:,\d{3})*)(\.\d+)?(?:\s*(thousand|million|billion|trillion|k|m|bn?)\b)?", lambda m: money(m) + " ", text, flags=re.I)
+    text = re.sub(r"\$(\d+(?:,\d{3})*)(\.\d+)?(?:\s+(thousand|million|billion|trillion)\b|(k|m|bn?)\b(?![&-]))?", lambda m: money(m) + " ", text, flags=re.I)
     for symbol, said in SYMBOLS.items():
         text = text.replace(symbol, said)
     text = re.sub(r"\b[Nn]o\.\s*(?=\d)", "number ", text)
@@ -824,6 +824,8 @@ def pronounce(word):
         return LETTERS[w].split()
     if (word.isupper() and len(w) <= 5 and not (re.search("[aeiouy]", w) and len(w) > 3)) or not re.search("[aeiouy]", w):
         return [p for c in w if c in LETTERS for p in LETTERS[c].split()]
+    if word[-1:].isupper():                             # DIDN'T, LET'S: loud, not initials as in IBM's
+        word = w
     for ending, said in (("n't", ["AH0", "N", "T"]), ("'ll", ["AH0", "L"]), ("'re", ["ER0"]), ("'ve", ["V"]), ("'d", ["D"]), ("'m", ["M"])):
         if w.endswith(ending) and len(w) > len(ending):
             return pronounce(word[:-len(ending)]) + said
@@ -832,7 +834,7 @@ def pronounce(word):
     w = w.replace("'", "")
     for ending in ("s", "ed", "ing", "ly", "er", "ness", "less", "ful"):        # an exception with an ending
         stem = w[:-len(ending)]
-        if w.endswith(ending) and len(stem) > 2 and not w.endswith("ss"):
+        if w.endswith(ending) and len(stem) > 2 and not (ending == "s" and stem[-1] == "s"):
             for s in ((stem,) if ending == "s" else (stem, stem + "e")) + ((stem[:-1],) if stem[-1:] == stem[-2:-1] else ()):
                 if s in EXCEPTIONS:
                     p = list(EXCEPTIONS[s])

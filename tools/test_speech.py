@@ -21,7 +21,7 @@ expect(said == [("doctor Lee paid twenty five dollars", ","), ("or three point f
 SAID = {"I said no. Then we left.": "I said no. Then we left.", "No. 5 is alive": "number five is alive.", "Apples, pears, etc.": "Apples, pears, et cetera.",
         "It costs $3.50 today": "It costs three dollars and fifty cents today.", "$1 or $5 million": "one dollar or five million dollars.", "a caf\u00e9\u2026 na\u00efve": "a cafe. naive.",
         "At 5 p.m. today.": "At five P M today.", "The U.S.A. is big.": "The U S A is big.", "open boot.dsk now": "open boot dot dsk now.", "THE BIG DOG RAN AWAY.": "the big dog ran away.",
-        "It ends at 5 p.m. We left.": "It ends at five P M. We left.", "The 1,000th visitor": "The one thousandth visitor.", "$100k, $5m or $2bn": "one hundred thousand dollars, five million dollars or two billion dollars.",
+        "It ends at 5 p.m. We left.": "It ends at five P M. We left.", "a $50 B&B": "a fifty dollars B and B.", "$3 K-cups": "three dollars K cups.", "$5 million": "five million dollars.", "The 1,000th visitor": "The one thousandth visitor.", "$100k, $5m or $2bn": "one hundred thousand dollars, five million dollars or two billion dollars.",
         "48 KB, 1.5 MHz": "forty eight kilobytes, one point five megahertz.", "Mr. Fox vs. Dr. No": "mister Fox versus doctor No."}
 for text, want in SAID.items():
     got = " ".join(" ".join(w) + e for w, e in speech.phrases(text)).replace(speech.SPELL, " ")
@@ -33,7 +33,7 @@ for word, want in (("speech", "S P IY1 CH"), ("computers", "K AH0 M P Y UW1 T ER
                    ("flying", "F L AY1 IH0 NG"), ("carrying", "K AE1 R IY0 IH0 NG"), ("remove", "R IH0 M UW1 V"), ("provided", "P R AH0 V AY1 D IH0 D"),
                    ("described", "D IH0 S K R AY1 B D"), ("automatically", "AO2 T AH0 M AE1 T IH0 K L IY0"), ("based", "B EY1 S T"), ("locally", "L OW1 K AH0 L IY0"),
                    ("better", "B EH1 T ER0"), ("something", "S AH1 M TH IH2 NG"), ("queues", "K Y UW1 Z"), ("closed", "K L OW1 Z D"), ("increased", "IH0 N K R IY1 S T"),
-                   ("IBM's", "AY1 B IY1 EH1 M Z"), ("CPUs", "S IY1 P IY1 Y UW1 Z"), ("loss", "L AO1 S"), ("bother", "B AA1 DH ER0"), ("rises", "R AY1 Z IH0 Z"), ("search", "S ER1 CH")):
+                   ("IBM's", "AY1 B IY1 EH1 M Z"), ("CPUs", "S IY1 P IY1 Y UW1 Z"), ("loss", "L AO1 S"), ("kindness", "K AY1 N D N AH0 S"), ("goodness", "G UH1 D N AH0 S"), ("bother", "B AA1 DH ER0"), ("rises", "R AY1 Z IH0 Z"), ("search", "S ER1 CH")):
     got = " ".join(speech.pronounce(word))
     expect(got == want, "%s is %s" % (word, got))
 bad = []
@@ -185,6 +185,8 @@ def play_with_fake(text, size=4.2, stops=None, status=b"\x01"):
 
 a_m = speech.phrases("10 a.m.")[0][0][-1]
 expect(speech.pronounce(a_m) == ["EY1", "EH1", "M"], "a.m. is spelled out: %r" % a_m)
+for loud in ("DIDN'T", "HADN'T", "LET'S", "CAN'T", "IT'S"):
+    expect(speech.pronounce(loud) == speech.pronounce(loud.lower()), "%s is a word, not initials" % loud)
 for text in ("Hello.", "One two three.", "A longer sentence, to see that the end is waited for."):
     said, after = play_with_fake(text)
     expect("spoken to the end" in said and after < 5, "a2kit say waits for the end of %r" % text)
