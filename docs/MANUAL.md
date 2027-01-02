@@ -7,7 +7,7 @@ New here? Start with the [Quick Start](QUICKSTART.md). This manual covers every 
 2. [Setup](#2-setup)
 3. [`a2kit image`](#3-a2kit-image): pictures
 4. [`a2kit audio`](#4-a2kit-audio): sound, and [`a2kit music`](#a2kit-music): chip music
-5. [`a2kit video`](#5-a2kit-video): animation, and [`a2kit narrate`](#a2kit-narrate): a reading under a picture
+5. [`a2kit video`](#5-a2kit-video): animation, and [`a2kit narrate`](#a2kit-narrate): a reading under a picture; [`a2kit say`](#a2kit-say): a robot voice
 6. [`a2kit show`](#6-a2kit-show): picture-and-sound shows
 7. [`a2kit send`](#7-a2kit-send): upload one block
 8. [`a2kit stream`](#8-a2kit-stream): play a video
@@ -432,6 +432,24 @@ The second line only converts (no `--port`): it reports how the picture fits, an
 | `--video-preview FILE.gif` | Write the picture as it will be shown, frame by frame at the times the plan shows them. |
 
 ---
+
+### `a2kit say`
+
+Speaks English text in a robot voice, on a Mockingboard with the SSI-263 speech chip (an A2Pico with a2picoMb imitates one). Experimental.
+
+```sh
+./a2kit say "Hello. I am an Apple two computer." --port /dev/ttyUSB0 --mockingboard 4
+./a2kit say --file story.txt --port /dev/ttyUSB0 --pitch 130 --speed 1.1
+```
+
+The computer turns the words into the chip's sounds, 5 bytes each, about 100 bytes for a second of speech, and a small program on the Apple II hands them to the chip one by one. So about eight minutes fit in memory, and nothing has to keep up with the line. Any key stops it. Without `--port` it only says how long the speech would be.
+
+- `--mockingboard SLOT`: the card's slot, 4 unless you say otherwise. If nothing that can speak is there, it says so.
+- `--pitch`: how high the voice is, 70 to 250 Hz; `--speed`: 0.5 to 2.
+- `--phones` prints how each word is pronounced. English spelling has few rules and many exceptions, so some words come out wrong: respell them the way they sound (`kernel` for `colonel`).
+- Numbers, prices, `2nd`, `p.m.` and common abbreviations are read as words. In a text that is all capitals, words are read as words; in any other, short words in capitals are spelled out (`USB`).
+
+**Not yet tested on a real SSI-263**, only on an A2Pico imitating one.
 
 ## 6. `a2kit show`
 
@@ -917,6 +935,7 @@ A frame mark that changes page first shows the page the frame before it was draw
 | `$1900–$1AB4` | Mockingboard player, uploaded with a show that plays sound on a Mockingboard |
 | `$1B00–$1BAF` | Mockingboard music player for videos, uploaded by `stream --install` with a clip that has music |
 | `$0C00–$1059`, `$1E00–$1FFF` | `narrate`'s player, uploaded each time over the sequencer and video player (`$0C04–$0C08`: its late-sample count, status and sample period), and the tables it makes; its ring buffer is `$8000–$BFFF` |
+| `$0C00–$BFFF` | `say`: its player, and from `$0D00` the sounds, as many as there are (over everything else a2kit keeps there) |
 | `$1C00–$1FFF` | **Free** (1K, but `narrate` puts its tables at `$1E00–$1FFF`; `lcprobe` uses `$1200–$14A5` and `chargen capture` `$1200–$1230`, over the video player, which `--install` uploads again) |
 | `$2000–$3FFF` | Hi-res page 1 (the video player puts `$9B` in its screen holes) |
 | `$4000–$5FFF` | Hi-res page 2 (second show image; video with `--flip`, and the video player clears it, with `$9B` in the screen holes, when it starts; `ping` scratch space) |

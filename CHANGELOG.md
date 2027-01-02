@@ -7,6 +7,9 @@ same version. How to add an entry: see [CONTRIBUTING.md](CONTRIBUTING.md#version
 
 ## Unreleased
 
+- **The Apple II can talk** (experimental): `./a2kit say "Hello."` speaks English text in a robot voice through the
+  speech chip (SSI-263) of some Mockingboards, which an A2Pico with a2picoMb imitates. Several minutes of speech
+  fit in memory. It takes some getting used to, and it hasn't been tried on a real SSI-263.
 - `narrate` plays sounds shorter than 0.08 s, which ended in a Python error or a wrong message about the
   picture. `audio --even-out` and `even_out` in shows had the same error, below about 0.03 s.
 - `narrate`: `--fps 0`, other impossible frame rates and a `--start` after the end of the sound are refused
