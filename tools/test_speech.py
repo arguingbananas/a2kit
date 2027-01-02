@@ -31,7 +31,7 @@ for word, want in (("speech", "S P IY1 CH"), ("computers", "K AH0 M P Y UW1 T ER
                    ("bridge", "B R IH1 JH"), ("finger", "F IH1 NG G ER0"), ("longer", "L AO1 NG G ER0"), ("singer", "S IH1 NG ER0"), ("danger", "D EY1 N JH ER0"),
                    ("flying", "F L AY1 IH0 NG"), ("carrying", "K AE1 R IY0 IH0 NG"), ("remove", "R IH0 M UW1 V"), ("provided", "P R AH0 V AY1 D IH0 D"),
                    ("described", "D IH0 S K R AY1 B D"), ("automatically", "AO2 T AH0 M AE1 T IH0 K L IY0"), ("based", "B EY1 S T"), ("locally", "L OW1 K AH0 L IY0"),
-                   ("better", "B EH1 T ER0"), ("search", "S ER1 CH")):
+                   ("better", "B EH1 T ER0"), ("something", "S AH1 M TH IH2 NG"), ("queues", "K Y UW1 Z"), ("search", "S ER1 CH")):
     got = " ".join(speech.pronounce(word))
     expect(got == want, "%s is %s" % (word, got))
 bad = []

@@ -103,7 +103,7 @@ def phrases(text):
 
 EXCEPTIONS = {}
 for line in """
-a AH0|an AE0 N|and AE0 N D|any EH1 N IY0|anything EH1 N IY0 TH IH2 NG|are AA1 R|aren't AA1 R N T|as AE1 Z|at AE1 T
+a AH0|an AE0 N|and AE0 N D|any EH1 N IY0|are AA1 R|aren't AA1 R N T|as AE1 Z|at AE1 T
 again AH0 G EH1 N|against AH0 G EH1 N S T|answer AE1 N S ER0|another AH0 N AH1 DH ER0|about AH0 B AW1 T|above AH0 B AH1 V
 be B IY1|been B IH1 N|expert EH1 K S P ER0 T|extra EH1 K S T R AH0|excellent EH1 K S AH0 L AH0 N T|exercise EH1 K S ER0 S AY2 Z|assume AH0 S UW1 M|final F AY1 N AH0 L
 private P R AY1 V AH0 T|column K AA1 L AH0 M|event IH0 V EH1 N T|offset AO1 F S EH2 T|temporary T EH1 M P ER0 EH2 R IY0|relative R EH1 L AH0 T IH0 V
@@ -118,6 +118,30 @@ definition D EH2 F AH0 N IH1 SH AH0 N|especially AH0 S P EH1 SH AH0 L IY0|comple
 success S AH0 K S EH1 S|developer D IH0 V EH1 L AH0 P ER0|develop D IH0 V EH1 L AH0 P|creation K R IY0 EY1 SH AH0 N|numeric N UW0 M EH1 R IH0 K|online AO2 N L AY1 N
 series S IH1 R IY0 Z|management M AE1 N IH0 JH M AH0 N T|manage M AE1 N IH0 JH|image IH1 M IH0 JH|utility Y UW0 T IH1 L AH0 T IY0|copy K AA1 P IY0|copies K AA1 P IY0 Z
 copied K AA1 P IY0 D|manual M AE1 N Y UW0 AH0 L|automatic AO2 T AH0 M AE1 T IH0 K|automatically AO2 T AH0 M AE1 T IH0 K L IY0|otherwise AH1 DH ER0 W AY2 Z
+thing TH IH1 NG|government G AH1 V ER0 M AH0 N T|stomach S T AH1 M AH0 K|uncle AH1 NG K AH0 L|cousin K AH1 Z AH0 N|nephew N EH1 F Y UW0|baby B EY1 B IY0|guest G EH1 S T
+soldier S OW1 L JH ER0|captain K AE1 P T AH0 N|officer AO1 F IH0 S ER0|pirate P AY1 R AH0 T|devil D EH1 V AH0 L|house HH AW1 S|mouse M AW1 S|goose G UW1 S
+bedroom B EH1 D R UW2 M|garage G ER0 AA1 ZH|tower T AW1 ER0|castle K AE1 S AH0 L|museum M Y UW0 Z IY1 AH0 M|theater TH IY1 AH0 T ER0|theatre TH IY1 AH0 T ER0
+restaurant R EH1 S T ER0 AA2 N T|hotel HH OW0 T EH1 L|mountain M AW1 N T AH0 N|fountain F AW1 N T AH0 N|curtain K ER1 T AH0 N|valley V AE1 L IY0|dungeon D AH1 N JH AH0 N
+continent K AA1 N T IH0 N AH0 N T|temperature T EH1 M P R AH0 CH ER0|century S EH1 N CH ER0 IY0|tonight T AH0 N AY1 T|orange AO1 R IH0 N JH|banana B AH0 N AE1 N AH0
+potato P AH0 T EY1 T OW2|tomato T AH0 M EY1 T OW2|onion AH1 N Y AH0 N|soup S UW1 P|group G R UW1 P|pizza P IY1 T S AH0|chocolate CH AO1 K L AH0 T|breakfast B R EH1 K F AH0 S T
+supper S AH1 P ER0|owl AW1 L|tiger T AY1 G ER0|butterfly B AH1 T ER0 F L AY2|insect IH1 N S EH2 K T|silent S AY1 L AH0 N T|smooth S M UW1 DH|handsome HH AE1 N S AH0 M
+foolish F UW1 L IH0 SH|fool F UW1 L|cool K UW1 L|lazy L EY1 Z IY0|crazy K R EY1 Z IY0|ancient EY1 N CH AH0 N T|polite P AH0 L AY1 T|innocent IH1 N AH0 S AH0 N T
+famous F EY1 M AH0 S|impossible IH2 M P AA1 S AH0 B AH0 L|wonder W AH1 N D ER0|understand AH2 N D ER0 S T AE1 N D|understood AH2 N D ER0 S T UH1 D|under AH1 N D ER0
+remember R IH0 M EH1 M B ER0|breathe B R IY1 DH|discover D IH0 S K AH1 V ER0|cover K AH1 V ER0|recover R IH0 K AH1 V ER0|escape IH0 S K EY1 P
+driven D R IH1 V AH0 N|risen R IH1 Z AH0 N|shaken SH EY1 K AH0 N|lost L AO1 S T|dealt D EH1 L T|although AO2 L DH OW1|beside B IH0 S AY1 D|besides B IH0 S AY1 D Z
+beyond B IH0 AA1 N D|maybe M EY1 B IY0|throughout TH R UW0 AW1 T|shall SH AE1 L|arrow AE1 R OW0|diamond D AY1 M AH0 N D|emerald EH1 M R AH0 L D|weapon W EH1 P AH0 N
+missile M IH1 S AH0 L|alien EY1 L IY0 AH0 N|spaceship S P EY1 S SH IH2 P|engine EH1 N JH AH0 N|energy EH1 N ER0 JH IY0|enemy EH1 N AH0 M IY0|enemies EH1 N AH0 M IY0 Z
+television T EH1 L AH0 V IH2 ZH AH0 N|welcome W EH1 L K AH0 M|goodbye G UH2 D B AY1|bye B AY1|congratulations K AH0 N G R AE2 CH AH0 L EY1 SH AH0 N Z
+newspaper N UW1 Z P EY2 P ER0|english IH1 NG G L IH0 SH|england IH1 NG G L AH0 N D|america AH0 M EH1 R AH0 K AH0|american AH0 M EH1 R AH0 K AH0 N|europe Y UH1 R AH0 P
+africa AE1 F R AH0 K AH0|asia EY1 ZH AH0|china CH AY1 N AH0|japan JH AH0 P AE1 N|california K AE2 L AH0 F AO1 R N Y AH0|chicago SH AH0 K AA1 G OW2|london L AH1 N D AH0 N
+thirteen TH ER1 T IY1 N|fourteen F AO1 R T IY1 N|fifteen F IH1 F T IY1 N|sixteen S IH1 K S T IY1 N|seventeen S EH1 V AH0 N T IY1 N|eighteen EY1 T IY1 N|nineteen N AY1 N T IY1 N
+seventy S EH1 V AH0 N T IY0|ninety N AY1 N T IY0|ninth N AY1 N TH|queue K Y UW1|cue K Y UW1|choir K W AY1 ER0|yacht Y AA1 T|isle AY1 L|island AY1 L AH0 N D
+subtle S AH1 T AH0 L|whistle W IH1 S AH0 L|wrestle R EH1 S AH0 L|fasten F AE1 S AH0 N|listen L IH1 S AH0 N|muscle M AH1 S AH0 L|scissors S IH1 Z ER0 Z|honor AA1 N ER0|honour AA1 N ER0
+rhythm R IH1 DH AH0 M|guitar G IH0 T AA1 R|guard G AA1 R D|biscuit B IH1 S K AH0 T|circuit S ER1 K AH0 T|bruise B R UW1 Z|cruise K R UW1 Z|chef SH EH1 F|chorus K AO1 R AH0 S
+chaos K EY1 AA0 S|chemistry K EH1 M AH0 S T R IY0|chemical K EH1 M AH0 K AH0 L|anchor AE1 NG K ER0|ache EY1 K|afternoon AE2 F T ER0 N UW1 N|silence S AY1 L AH0 N S
+everybody EH1 V R IY0 B AA2 D IY0|everyone EH1 V R IY0 W AH2 N|everything EH1 V R IY0 TH IH2 NG|everywhere EH1 V R IY0 W EH2 R|everyday EH1 V R IY0 D EY2|every EH1 V R IY0
+anybody EH1 N IY0 B AA2 D IY0|anyone EH1 N IY0 W AH2 N|anything EH1 N IY0 TH IH2 NG|anywhere EH1 N IY0 W EH2 R|anyway EH1 N IY0 W EY2|nobody N OW1 B AA2 D IY0|nowhere N OW1 W EH2 R
+somebody S AH1 M B AA2 D IY0|someone S AH1 M W AH2 N|something S AH1 M TH IH2 NG|somewhere S AH1 M W EH2 R|sometimes S AH1 M T AY2 M Z|somehow S AH1 M HH AW2
 able EY1 B AH0 L|enable IH0 N EY1 B AH0 L|disable D IH0 S EY1 B AH0 L|level L EH1 V AH0 L|down D AW1 N|town T AW1 N|brown B R AW1 N
 crown K R AW1 N|clown K L AW1 N|being B IY1 IH0 NG|source S AO1 R S|value V AE1 L Y UW0|library L AY1 B R EH2 R IY0|libraries L AY1 B R EH2 R IY0 Z
 output AW1 T P UH2 T|input IH1 N P UH2 T|process P R AA1 S EH2 S|control K AH0 N T R OW1 L|device D IH0 V AY1 S|user Y UW1 Z ER0|itself IH0 T S EH1 L F
@@ -148,20 +172,20 @@ brought B R AO1 T|build B IH1 L D|built B IH1 L T|building B IH1 L D IH0 NG|busy
 beautiful B Y UW1 T AH0 F AH0 L|blood B L AH1 D|body B AA1 D IY0|break B R EY1 K|bury B EH1 R IY0
 can K AE1 N|can't K AE1 N T|come K AH1 M|comes K AH1 M Z|coming K AH1 M IH0 NG|could K UH1 D|couldn't K UH1 D AH0 N T
 company K AH1 M P AH0 N IY0|country K AH1 N T R IY0|colour K AH1 L ER0|color K AH1 L ER0|computer K AH0 M P Y UW1 T ER0
-course K AO1 R S|cover K AH1 V ER0|character K EH1 R IH0 K T ER0|children CH IH1 L D R AH0 N|child CH AY1 L D
+course K AO1 R S|character K EH1 R IH0 K T ER0|children CH IH1 L D R AH0 N|child CH AY1 L D
 do D UW1|does D AH1 Z|doesn't D AH1 Z AH0 N T|done D AH1 N|don't D OW1 N T|door D AO1 R|dead D EH1 D|doing D UW1 IH0 NG
 early ER1 L IY0|earth ER1 TH|eight EY1 T|either IY1 DH ER0|else EH1 L S|enough IH0 N AH1 F|even IY1 V IH0 N
-ever EH1 V ER0|every EH1 V R IY0|everything EH1 V R IY0 TH IH2 NG|everyone EH1 V R IY0 W AH2 N|eye AY1|eyes AY1 Z
+ever EH1 V ER0|eye AY1|eyes AY1 Z
 father F AA1 DH ER0|few F Y UW1|find F AY1 N D|first F ER1 S T|floor F L AO1 R|for F AO1 R|four F AO1 R|friend F R EH1 N D
 friends F R EH1 N D Z|from F R AH1 M|front F R AH1 N T|full F UH1 L|fourth F AO1 R TH|forty F AO1 R T IY0|flood F L AH1 D
 get G EH1 T|give G IH1 V|given G IH1 V AH0 N|go G OW1|goes G OW1 Z|gone G AO1 N|going G OW1 IH0 NG|good G UH1 D
-great G R EY1 T|group G R UW1 P|girl G ER1 L|guess G EH1 S|guide G AY1 D|half HH AE1 F|ghost G OW1 S T|gold G OW1 L D
+great G R EY1 T|girl G ER1 L|guess G EH1 S|guide G AY1 D|half HH AE1 F|ghost G OW1 S T|gold G OW1 L D
 has HH AE1 Z|have HH AE1 V|haven't HH AE1 V AH0 N T|having HH AE1 V IH0 NG|he HH IY1|head HH EH1 D|hear HH IY1 R
 heard HH ER1 D|heart HH AA1 R T|heavy HH EH1 V IY0|her HH ER1|here HH IY1 R|his HH IH1 Z|hello HH AH0 L OW1|hour AW1 ER0
 hours AW1 ER0 Z|honest AA1 N AH0 S T|human HH Y UW1 M AH0 N|i AY1|i'm AY1 M|i've AY1 V|i'll AY1 L|i'd AY1 D
-idea AY0 D IY1 AH0|if IH1 F|into IH1 N T UW0|is IH1 Z|isn't IH1 Z AH0 N T|island AY1 L AH0 N D|it IH1 T
+idea AY0 D IY1 AH0|if IH1 F|into IH1 N T UW0|is IH1 Z|isn't IH1 Z AH0 N T|it IH1 T
 iron AY1 ER0 N|its IH1 T S|it's IH1 T S|kind K AY1 N D|know N OW1|laugh L AE1 F|learn L ER1 N|live L IH1 V|lived L IH1 V D
-listen L IH1 S AH0 N|little L IH1 T AH0 L|lose L UW1 Z|love L AH1 V|machine M AH0 SH IY1 N|many M EH1 N IY0|me M IY1
+little L IH1 T AH0 L|lose L UW1 Z|love L AH1 V|machine M AH0 SH IY1 N|many M EH1 N IY0|me M IY1
 memory M EH1 M ER0 IY0|mind M AY1 N D|minute M IH1 N AH0 T|money M AH1 N IY0|month M AH1 N TH|months M AH1 N TH S
 more M AO1 R|most M OW1 S T|mother M AH1 DH ER0|move M UW1 V|movie M UW1 V IY0|moved M UW1 V D|my M AY1|music M Y UW1 Z IH0 K
 neither N IY1 DH ER0|never N EH1 V ER0|no N OW1|none N AH1 N|nothing N AH1 TH IH0 NG|number N AH1 M B ER0|ocean OW1 SH AH0 N
@@ -171,12 +195,12 @@ piece P IY1 S|poor P UH1 R|pretty P R IH1 T IY0|program P R OW1 G R AE2 M|pull P
 question K W EH1 S CH AH0 N|quiet K W AY1 AH0 T|ready R EH1 D IY0|read R IY1 D|real R IY1 L|really R IH1 L IY0|said S EH1 D
 says S EH1 Z|school S K UW1 L|science S AY1 AH0 N S|sea S IY1|second S EH1 K AH0 N D|seven S EH1 V AH0 N|several S EH1 V R AH0 L
 she SH IY1|shoe SH UW1|should SH UH1 D|shouldn't SH UH1 D AH0 N T|shoulder SH OW1 L D ER0|so S OW1|some S AH1 M
-something S AH1 M TH IH0 NG|son S AH1 N|soul S OW1 L|special S P EH1 SH AH0 L|speech S P IY1 CH|stood S T UH1 D|sure SH UH1 R
-sugar SH UH1 G ER0|sword S AO1 R D|sometimes S AH1 M T AY2 M Z|tomorrow T AH0 M AA1 R OW2|toward T AH0 W AO1 R D
+son S AH1 N|soul S OW1 L|special S P EH1 SH AH0 L|speech S P IY1 CH|stood S T UH1 D|sure SH UH1 R
+sugar SH UH1 G ER0|sword S AO1 R D|tomorrow T AH0 M AA1 R OW2|toward T AH0 W AO1 R D
 than DH AE1 N|that DH AE1 T|that's DH AE1 T S|the DH AH0|their DH EH1 R|them DH EH1 M|then DH EH1 N|there DH EH1 R
 these DH IY1 Z|they DH EY1|they're DH EH1 R|this DH IH1 S|those DH OW1 Z|though DH OW1|thought TH AO1 T|through TH R UW1
 to T UW1|today T AH0 D EY1|together T AH0 G EH1 DH ER0|too T UW1|touch T AH1 CH|trouble T R AH1 B AH0 L|truth T R UW1 TH
-two T UW1|tough T AH1 F|tongue T AH1 NG|under AH1 N D ER0|until AH0 N T IH1 L|up AH1 P|us AH1 S
+two T UW1|tough T AH1 F|tongue T AH1 NG|until AH0 N T IH1 L|up AH1 P|us AH1 S
 use Y UW1 Z|used Y UW1 Z D|usual Y UW1 ZH UW0 AH0 L|usually Y UW1 ZH AH0 L IY0|very V EH1 R IY0|view V Y UW1|was W AA1 Z
 video V IH1 D IY0 OW0|voice V OY1 S|wasn't W AA1 Z AH0 N T|water W AO1 T ER0|we W IY1|were W ER1|what W AH1 T|where W EH1 R
 which W IH1 CH|who HH UW1|whole HH OW1 L|whom HH UW1 M|whose HH UW1 Z|why W AY1|wild W AY1 L D|wind W IH1 N D|with W IH1 DH
