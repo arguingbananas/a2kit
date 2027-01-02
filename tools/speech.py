@@ -4,8 +4,12 @@
   dictionaries, with a stress mark on vowels) -> the chip's sounds, each with a length, a pitch and a loudness.
 
 The pronunciation rules and the list of exceptions are a2kit's own.
+runtime/say.s plays the result on the Apple II: 5 bytes a sound, about 100 bytes a second.
 """
+import os
 import re
+import sys
+import unicodedata
 
 # ---- words ----
 
@@ -13,8 +17,10 @@ ONES = ("zero one two three four five six seven eight nine ten eleven twelve thi
         "seventeen eighteen nineteen").split()
 TENS = "x x twenty thirty forty fifty sixty seventy eighty ninety".split()
 ORDINAL = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth", "twelve": "twelfth"}
-ABBREVIATIONS = {"mr": "mister", "mrs": "missus", "dr": "doctor", "st": "saint", "vs": "versus", "etc": "et cetera",
-                 "jr": "junior", "sr": "senior", "no": "no", "kb": "kilobytes", "mb": "megabytes", "hz": "hertz"}
+# Before a name or a number, where the full stop ends nothing; and those that can end a sentence
+ABBREVIATIONS = {"mr": "mister", "mrs": "missus", "ms": "miz", "dr": "doctor", "st": "saint", "vs": "versus", "prof": "professor"}
+AT_END = {"etc": "et cetera", "jr": "junior", "sr": "senior", "inc": "incorporated"}
+UNITS = {"kb": "kilobytes", "mb": "megabytes", "gb": "gigabytes", "hz": "hertz", "khz": "kilohertz", "mhz": "megahertz"}
 SYMBOLS = {"&": " and ", "%": " percent ", "+": " plus ", "=": " equals ", "@": " at ", "/": " slash ", "#": " number ",
            "*": " star ", "][": " two "}
 LETTERS = {"a": "EY1", "b": "B IY1", "c": "S IY1", "d": "D IY1", "e": "IY1", "f": "EH1 F", "g": "JH IY1", "h": "EY1 CH",
@@ -52,15 +58,35 @@ def ordinal(text):
     return " ".join(words)
 
 
+def money(m):
+    """$3.50, $1, $5 million"""
+    whole, cents, size = m[1].replace(",", ""), m[2], m[3]
+    if size:
+        return "%s %s dollars" % (spoken_number(whole + (cents or "")), size)
+    said = "%s dollar%s" % (spoken_number(whole), "" if int(whole) == 1 else "s")
+    cents = int((cents or ".0")[1:].ljust(2, "0")[:2])
+    return said + (" and %s cent%s" % (number_words(cents), "" if cents == 1 else "s") if cents else "")
+
+
 def phrases(text):
     """The text as [(words, how it ends)]: '.', '?', '!' or ',' for a shorter stop."""
-    text = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u2014", ", ").replace("\u2013", ", ")
+    text = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u2014", ", ").replace("\u2013", ", ").replace("\u2026", "... ")
+    text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    capitals = text.isupper()                           # all of it: then capitals don't mean initials
+    if capitals:
+        text = text.lower()
+    text = re.sub(r"\b((?:[A-Za-z]\.){2,})(\s+[A-Z]|\s*$)?", lambda m: " ".join(m[1].replace(".", " ").upper().split())
+                  + (". " + m[2].strip() if m[2] is not None and len(m[1]) < 5 else " " + (m[2] or "").strip()), text)     # p.m., U.S.A.
+    text = re.sub(r"\$(\d+(?:,\d{3})*)(\.\d+)?(?:\s+(thousand|million|billion)\b)?", money, text)
     for symbol, said in SYMBOLS.items():
         text = text.replace(symbol, said)
-    text = re.sub(r"\$(\d[\d,]*)", r"\1 dollars", text)
+    text = re.sub(r"\b[Nn]o\.\s*(?=\d)", "number ", text)
     text = re.sub(r"(\d+)(st|nd|rd|th)\b", lambda m: ordinal(m[1]), text)
-    text = re.sub(r"\d[\d,]*\.?\d+|\d", lambda m: " " + spoken_number(m[0].rstrip(",")) + " ", text)
-    text = re.sub(r"\b(%s)\.(?=\s)" % "|".join(ABBREVIATIONS), lambda m: ABBREVIATIONS[m[1].lower()], text, flags=re.I)
+    text = re.sub(r"(\d)\s?(%s)\b" % "|".join(UNITS), lambda m: m[1] + " " + UNITS[m[2].lower()], text, flags=re.I)
+    text = re.sub(r"\d+(?:,\d{3})*(?:\.\d+)?", lambda m: " " + spoken_number(m[0]) + " ", text)
+    text = re.sub(r"\b(%s)\.(?=\s+\w)" % "|".join(ABBREVIATIONS), lambda m: ABBREVIATIONS[m[1].lower()], text, flags=re.I)
+    text = re.sub(r"\b(%s)\.(\s+[a-z]|[,;:])?" % "|".join(AT_END), lambda m: AT_END[m[1].lower()] + (m[2] or "."), text, flags=re.I)
+    text = re.sub(r"(?<=\w)\.(?=[A-Za-z])", " dot ", text)         # boot.dsk, example.com
     out, words = [], []
     for token in re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)*|[.?!]+|[,;:()\"]|--+", text):
         if token[0].isalpha():
@@ -79,7 +105,45 @@ EXCEPTIONS = {}
 for line in """
 a AH0|an AE0 N|and AE0 N D|any EH1 N IY0|anything EH1 N IY0 TH IH2 NG|are AA1 R|aren't AA1 R N T|as AE1 Z|at AE1 T
 again AH0 G EH1 N|against AH0 G EH1 N S T|answer AE1 N S ER0|another AH0 N AH1 DH ER0|about AH0 B AW1 T|above AH0 B AH1 V
-be B IY1|been B IH1 N|because B IH0 K AO1 Z|become B IH0 K AH1 M|believe B IH0 L IY1 V|both B OW1 TH|bought B AO1 T
+be B IY1|been B IH1 N|expert EH1 K S P ER0 T|extra EH1 K S T R AH0|excellent EH1 K S AH0 L AH0 N T|exercise EH1 K S ER0 S AY2 Z|assume AH0 S UW1 M|final F AY1 N AH0 L
+private P R AY1 V AH0 T|column K AA1 L AH0 M|event IH0 V EH1 N T|offset AO1 F S EH2 T|temporary T EH1 M P ER0 EH2 R IY0|relative R EH1 L AH0 T IH0 V
+reference R EH1 F R AH0 N S|prefer P R IH0 F ER1|refer R IH0 F ER1|resource R IY1 S AO2 R S|replace R IH0 P L EY1 S|password P AE1 S W ER2 D|therefore DH EH1 R F AO2 R
+useful Y UW1 S F AH0 L|archive AA1 R K AY2 V|info IH1 N F OW0|filename F AY1 L N EY2 M|apply AH0 P L AY1|supply S AH0 P L AY1|reply R IH0 P L AY1|prefix P R IY1 F IH0 K S
+exist IH0 G Z IH1 S T|release R IH0 L IY1 S|usage Y UW1 S IH0 JH|configuration K AH0 N F IH2 G Y ER0 EY1 SH AH0 N|access AE1 K S EH2 S|additional AH0 D IH1 SH AH0 N AH0 L
+appropriate AH0 P R OW1 P R IY0 AH0 T|behavior B IH0 HH EY1 V Y ER0|behaviour B IH0 HH EY1 V Y ER0|git G IH1 T|github G IH1 T HH AH2 B|security S IH0 K Y UH1 R AH0 T IY0
+recommend R EH2 K AH0 M EH1 N D|suite S W IY1 T|indicate IH1 N D IH0 K EY2 T|resolution R EH2 Z AH0 L UW1 SH AH0 N|prevent P R IH0 V EH1 N T|synopsis S IH0 N AA1 P S IH0 S
+introduce IH2 N T R AH0 D UW1 S|setup S EH1 T AH2 P|maintain M EY0 N T EY1 N|execution EH2 K S AH0 K Y UW1 SH AH0 N|dynamic D AY0 N AE1 M IH0 K|consider K AH0 N S IH1 D ER0
+late L EY1 T|latest L EY1 T AH0 S T|local L OW1 K AH0 L|locate L OW1 K EY2 T|implement IH1 M P L AH0 M AH0 N T|continue K AH0 N T IH1 N Y UW0|array AH0 R EY1
+definition D EH2 F AH0 N IH1 SH AH0 N|especially AH0 S P EH1 SH AH0 L IY0|complete K AH0 M P L IY1 T|identifier AY0 D EH1 N T AH0 F AY2 ER0|query K W IH1 R IY0
+success S AH0 K S EH1 S|developer D IH0 V EH1 L AH0 P ER0|develop D IH0 V EH1 L AH0 P|creation K R IY0 EY1 SH AH0 N|numeric N UW0 M EH1 R IH0 K|online AO2 N L AY1 N
+series S IH1 R IY0 Z|management M AE1 N IH0 JH M AH0 N T|manage M AE1 N IH0 JH|image IH1 M IH0 JH|utility Y UW0 T IH1 L AH0 T IY0|copy K AA1 P IY0|copies K AA1 P IY0 Z
+copied K AA1 P IY0 D|manual M AE1 N Y UW0 AH0 L|automatic AO2 T AH0 M AE1 T IH0 K|automatically AO2 T AH0 M AE1 T IH0 K L IY0|otherwise AH1 DH ER0 W AY2 Z
+able EY1 B AH0 L|enable IH0 N EY1 B AH0 L|disable D IH0 S EY1 B AH0 L|level L EH1 V AH0 L|down D AW1 N|town T AW1 N|brown B R AW1 N
+crown K R AW1 N|clown K L AW1 N|being B IY1 IH0 NG|source S AO1 R S|value V AE1 L Y UW0|library L AY1 B R EH2 R IY0|libraries L AY1 B R EH2 R IY0 Z
+output AW1 T P UH2 T|input IH1 N P UH2 T|process P R AA1 S EH2 S|control K AH0 N T R OW1 L|device D IH0 V AY1 S|user Y UW1 Z ER0|itself IH0 T S EH1 L F
+myself M AY0 S EH1 L F|himself HH IH0 M S EH1 L F|herself HH ER0 S EH1 L F|yourself Y AO0 R S EH1 L F|themselves DH EH0 M S EH1 L V Z|self S EH1 L F
+item AY1 T AH0 M|within W IH0 DH IH1 N|unless AH0 N L EH1 S|exit EH1 G Z IH0 T|index IH1 N D EH0 K S|separate S EH1 P R AH0 T|original ER0 IH1 JH AH0 N AH0 L
+interface IH1 N T ER0 F EY2 S|internet IH1 N T ER0 N EH2 T|header HH EH1 D ER0|avoid AH0 V OY1 D|certain S ER1 T AH0 N|register R EH1 JH IH0 S T ER0
+previous P R IY1 V IY0 AH0 S|target T AA1 R G AH0 T|determine D IH0 T ER1 M AH0 N|problem P R AA1 B L AH0 M|network N EH1 T W ER2 K|sequence S IY1 K W AH0 N S
+taken T EY1 K AH0 N|however HH AW0 EH1 V ER0|whenever W EH0 N EH1 V ER0|whatever W AH0 T EH1 V ER0|forever F AO0 R EH1 V ER0|protocol P R OW1 T AH0 K AO2 L
+compatible K AH0 M P AE1 T AH0 B AH0 L|thus DH AH1 S|unique Y UW0 N IY1 K|context K AA1 N T EH0 K S T|purpose P ER1 P AH0 S|issue IH1 SH UW0|key K IY1
+keyboard K IY1 B AO2 R D|initial IH0 N IH1 SH AH0 L|immediately IH0 M IY1 D IY0 AH0 T L IY0|algorithm AE1 L G ER0 IH2 DH AH0 M|individual IH2 N D AH0 V IH1 JH UW0 AH0 L
+module M AA1 JH UW0 L|suffix S AH1 F IH0 K S|double D AH1 B AH0 L|history HH IH1 S T ER0 IY0|probably P R AA1 B AH0 B L IY0|hardware HH AA1 R D W EH2 R
+software S AO1 F T W EH2 R|ensure IH0 N SH UH1 R|copyright K AA1 P IY0 R AY2 T|identical AY0 D EH1 N T IH0 K AH0 L|outside AW1 T S AY1 D|basic B EY1 S IH0 K
+minor M AY1 N ER0|major M EY1 JH ER0|equal IY1 K W AH0 L|recent R IY1 S AH0 N T|component K AH0 M P OW1 N AH0 N T|alternative AO0 L T ER1 N AH0 T IH0 V
+domain D OW0 M EY1 N|progress P R AA1 G R EH2 S|address AE1 D R EH2 S|database D EY1 T AH0 B EY2 S|data D EY1 T AH0|execute EH1 K S AH0 K Y UW2 T
+operation AA2 P ER0 EY1 SH AH0 N|operating AA1 P ER0 EY2 T IH0 NG|document D AA1 K Y AH0 M AH0 N T|argument AA1 R G Y AH0 M AH0 N T|parameter P ER0 AE1 M AH0 T ER0
+decimal D EH1 S AH0 M AH0 L|binary B AY1 N EH0 R IY0|primary P R AY1 M EH2 R IY0|available AH0 V EY1 L AH0 B AH0 L|necessary N EH1 S AH0 S EH2 R IY0|cache K AE1 SH
+present P R EH1 Z AH0 N T|directory D ER0 EH1 K T ER0 IY0|specific S P AH0 S IH1 F IH0 K|particular P ER0 T IH1 K Y AH0 L ER0|regular R EH1 G Y AH0 L ER0
+actually AE1 K CH AH0 L IY0|actual AE1 K CH UW0 AH0 L|general JH EH1 N R AH0 L|information IH2 N F ER0 M EY1 SH AH0 N|environment IH0 N V AY1 R AH0 N M AH0 N T
+version V ER1 ZH AH0 N|format F AO1 R M AE2 T|create K R IY0 EY1 T|creates K R IY0 EY1 T S|created K R IY0 EY1 T IH0 D|allow AH0 L AW1|select S AH0 L EH1 K T
+license L AY1 S AH0 N S|function F AH1 NG K SH AH0 N|integer IH1 N T AH0 JH ER0|property P R AA1 P ER0 T IY0|properties P R AA1 P ER0 T IY0 Z|proper P R AA1 P ER0
+monitor M AA1 N AH0 T ER0|receiver R IH0 S IY1 V ER0|receive R IH0 S IY1 V|volume V AA1 L Y UW0 M|budget B AH1 JH IH0 T|reset R IY0 S EH1 T|preview P R IY1 V Y UW2
+balloon B AH0 L UW1 N|november N OW0 V EH1 M B ER0|january JH AE1 N Y UW0 EH2 R IY0|february F EH1 B Y UW0 EH2 R IY0|april EY1 P R AH0 L|july JH UH0 L AY1
+august AO1 G AH0 S T|october AA0 K T OW1 B ER0|december D IH0 S EH1 M B ER0|monday M AH1 N D EY0|tuesday T UW1 Z D EY0|wednesday W EH1 N Z D EY0
+saturday S AE1 T ER0 D EY0|sunday S AH1 N D EY0|hi HH AY1|dragon D R AE1 G AH0 N|battery B AE1 T ER0 IY0|favorite F EY1 V ER0 AH0 T|favourite F EY1 V ER0 AH0 T
+idle AY1 D AH0 L|cycle S AY1 K AH0 L|example IH0 G Z AE1 M P AH0 L|emulator EH1 M Y AH0 L EY2 T ER0|simulator S IH1 M Y AH0 L EY2 T ER0|narrate N EH1 R EY2 T
+because B IH0 K AO1 Z|danger D EY1 N JH ER0|stranger S T R EY1 N JH ER0|ranger R EY1 N JH ER0|ginger JH IH1 N JH ER0|become B IH0 K AH1 M|believe B IH0 L IY1 V|both B OW1 TH|bought B AO1 T
 brought B R AO1 T|build B IH1 L D|built B IH1 L T|building B IH1 L D IH0 NG|busy B IH1 Z IY0|buy B AY1|by B AY1
 beautiful B Y UW1 T AH0 F AH0 L|blood B L AH1 D|body B AA1 D IY0|break B R EY1 K|bury B EH1 R IY0
 can K AE1 N|can't K AE1 N T|come K AH1 M|comes K AH1 M Z|coming K AH1 M IH0 NG|could K UH1 D|couldn't K UH1 D AH0 N T
@@ -95,7 +159,7 @@ great G R EY1 T|group G R UW1 P|girl G ER1 L|guess G EH1 S|guide G AY1 D|half HH
 has HH AE1 Z|have HH AE1 V|haven't HH AE1 V AH0 N T|having HH AE1 V IH0 NG|he HH IY1|head HH EH1 D|hear HH IY1 R
 heard HH ER1 D|heart HH AA1 R T|heavy HH EH1 V IY0|her HH ER1|here HH IY1 R|his HH IH1 Z|hello HH AH0 L OW1|hour AW1 ER0
 hours AW1 ER0 Z|honest AA1 N AH0 S T|human HH Y UW1 M AH0 N|i AY1|i'm AY1 M|i've AY1 V|i'll AY1 L|i'd AY1 D
-idea AY0 D IY1 AH0|if IH1 F|image IH1 M IH0 JH|into IH1 N T UW0|is IH1 Z|isn't IH1 Z AH0 N T|island AY1 L AH0 N D|it IH1 T
+idea AY0 D IY1 AH0|if IH1 F|into IH1 N T UW0|is IH1 Z|isn't IH1 Z AH0 N T|island AY1 L AH0 N D|it IH1 T
 iron AY1 ER0 N|its IH1 T S|it's IH1 T S|kind K AY1 N D|know N OW1|laugh L AE1 F|learn L ER1 N|live L IH1 V|lived L IH1 V D
 listen L IH1 S AH0 N|little L IH1 T AH0 L|lose L UW1 Z|love L AH1 V|machine M AH0 SH IY1 N|many M EH1 N IY0|me M IY1
 memory M EH1 M ER0 IY0|mind M AY1 N D|minute M IH1 N AH0 T|money M AH1 N IY0|month M AH1 N TH|months M AH1 N TH S
@@ -112,7 +176,7 @@ sugar SH UH1 G ER0|sword S AO1 R D|sometimes S AH1 M T AY2 M Z|tomorrow T AH0 M 
 than DH AE1 N|that DH AE1 T|that's DH AE1 T S|the DH AH0|their DH EH1 R|them DH EH1 M|then DH EH1 N|there DH EH1 R
 these DH IY1 Z|they DH EY1|they're DH EH1 R|this DH IH1 S|those DH OW1 Z|though DH OW1|thought TH AO1 T|through TH R UW1
 to T UW1|today T AH0 D EY1|together T AH0 G EH1 DH ER0|too T UW1|touch T AH1 CH|trouble T R AH1 B AH0 L|truth T R UW1 TH
-two T UW1|toward T AH0 W AO1 R D|tough T AH1 F|tongue T AH1 NG|under AH1 N D ER0|until AH0 N T IH1 L|up AH1 P|us AH1 S
+two T UW1|tough T AH1 F|tongue T AH1 NG|under AH1 N D ER0|until AH0 N T IH1 L|up AH1 P|us AH1 S
 use Y UW1 Z|used Y UW1 Z D|usual Y UW1 ZH UW0 AH0 L|usually Y UW1 ZH AH0 L IY0|very V EH1 R IY0|view V Y UW1|was W AA1 Z
 video V IH1 D IY0 OW0|voice V OY1 S|wasn't W AA1 Z AH0 N T|water W AO1 T ER0|we W IY1|were W ER1|what W AH1 T|where W EH1 R
 which W IH1 CH|who HH UW1|whole HH OW1 L|whom HH UW1 M|whose HH UW1 Z|why W AY1|wild W AY1 L D|wind W IH1 N D|with W IH1 DH
@@ -127,7 +191,7 @@ already AO0 L R EH1 D IY0|also AO1 L S OW0|always AO1 L W EY2 Z|almost AO1 L M O
 climb K L AY1 M|climbing K L AY1 M IH0 NG|sew S OW1|steady S T EH1 D IY0|weather W EH1 DH ER0|clothes K L OW1 Z|bear B EH1 R
 pear P EH1 R|wear W EH1 R|swear S W EH1 R|tear T EH1 R|road R OW1 D|broad B R AO1 D|language L AE1 NG G W AH0 JH|area EH1 R IY0 AH0
 perhaps P ER0 HH AE1 P S|system S IH1 S T AH0 M|paper P EY1 P ER0|river R IH1 V ER0|clever K L EH1 V ER0|model M AA1 D AH0 L
-modern M AA1 D ER0 N|product P R AA1 D AH0 K T|city S IH1 T IY0|study S T AH1 D IY0|copy K AA1 P IY0|limit L IH1 M AH0 T
+modern M AA1 D ER0 N|product P R AA1 D AH0 K T|city S IH1 T IY0|study S T AH1 D IY0|limit L IH1 M AH0 T
 travel T R AE1 V AH0 L|visit V IH1 Z AH0 T|finish F IH1 N IH0 SH|figure F IH1 G Y ER0|melody M EH1 L AH0 D IY0
 """.strip().replace("\n", "|").split("|"):
     word, said = line.split(" ", 1)
@@ -143,6 +207,60 @@ SOFT = "[eiy]"
 # The first that fits is taken, then the next letters are looked at. Stress comes later: vowels here have none, or 0 for
 # those that are always weak. Two dots or more in front: only as an ending, after an earlier vowel.
 RULES_TEXT = r"""
+- : ased : $ : EY S T
+(?:m|pr) : ove : - : UW V
+(?:m|pr) : ov : ing$ : UW V
+f : ine : [sd]?$ : AY N
+^pr : o : (?:vid|vis|duc|tect|ces) : AH
+scr : ib : [ei] : AY B
+^un : kn : - : N
+- : ng : f : NG
+.. : ably : $ : AH0 B L IY0
+.. : ically : $ : IH0 K L IY0
+.. : ally : $ : AH0 L IY0
+- : a : lse : AO
+^w : a : n[dt] : AA
+- : ase : $ : EY S
+- : ase : d$ : EY S
+^ph : ase : - : EY Z
+^phr : ase : - : EY Z
+.. : ative : $ : AH0 T IH0 V
+^te : ch : - : K
+^me : ch : a : K
+^ar : ch : iv : K
+.. : ction : - : K SH AH0 N
+^ : cre : at : K R IY0
+^cre : at : e : EY1 T
+^cre : at : i : EY1 T
+- : dj : - : JH
+- : ear : [lntc]. : ER
+[td] : ed : $ : IH0 D
+qu : est : - : EH S T
+^qu : e : st : EH
+.. : ifies : $ : AH0 F AY2 Z
+.. : ified : $ : AH0 F AY2 D
+.. : ifying : $ : AH0 F AY2 IH0 NG
+- : ious : - : IY0 AH0 S
+[cst] : ious : - : AH0 S
+- : ire : $ : AY ER0
+- : ires : $ : AY ER0 Z
+- : ired : $ : AY ER0 D
+- : n : c[tk] : NG
+.. : ory : $ : ER0 IY0
+.. : ories : $ : ER0 IY0 Z
+.. : ary : $ : EH2 R IY0
+.. : aries : $ : EH2 R IY0 Z
+^[^aeiouy]+ : o : [bcdfgklmnprstvz][aeiouy][^aeiouy]+[aiouy] : AA
+^[^aeiouy]+ : o : [bcdfgklmnprstvz][aeiouy][^aeiouy]+e[a-z] : AA
+^(?:ap|sup|re|im|com) : ply : $ : P L AY1
+^(?:ap|sup|re|im|com) : pli : e[sd] : P L AY1
+n : sion : - : SH AH0 N
+- : sion : - : ZH AH0 N
+- : tion : - : SH AH0 N
+^ : us : [aei] : Y UW Z
+^ : uni : [cfoqtv] : Y UW N IH0
+[aeiouy].*[lg] : ure : [sd]?$ : Y ER0
+^e : xc : [ei] : K S
 ^ : a : $ : AH0
 - : are : $ : EH R
 ^ : ar : r : AH0 R
@@ -169,7 +287,6 @@ qu : ar : - : AO R
 ^wh : a : t : AA
 ^sw : a : [nmp] : AA
 qu : a : [nlsd] : AA
-- : a : lk : AO
 - : al : k : AO
 - : al : m : AA
 - : al : f$ : AE
@@ -227,13 +344,14 @@ e : ch : o : K
 - : cqu : - : K W
 - : c : [eiy] : S
 - : c : - : K
+- : dg : es$ : JH
 - : dge : - : JH
 - : dg : - : JH
 - : dd : - : D
 [^aeiou]i : ed : $ : D
 i : ed : $ : D
 [td] : ed : $ : IH0 D
-[pkfscxh] : ed : $ : T
+[aeiouy].*[pkfscxh] : ed : $ : T
 .. : ed : $ : D
 - : d : ur[ae] : JH
 - : d : - : D
@@ -287,7 +405,7 @@ c : ei : - : IY
 .. : ess : $ : AH0 S
 .. : est : $ : AH0 S T
 ^r : e : [bcdfglmnpqrstvw][aeiouy] : IH0
-^b : e : [cdfghlnstw] : IH0
+^b : e : [cdfghlnstw][aeiouyhrw] : IH0
 ^d : e : [bcfglmnprstv][aeiouyrl] : IH0
 ^pr : e : [bcdfprstv][aeiouyrl] : IH0
 - : e : [bcdfgklmnpstvz]e$ : IY
@@ -378,12 +496,14 @@ n : g : $ : -
 - : k : - : K
 [^aeiouylr] : le : $ : AH0 L
 [^aeiouylr] : les : $ : AH0 L Z
-[^aeiouylr] : led : $ : AH0 L D
+[aeiouy].*[^aeiouylr] : led : $ : AH0 L D
 - : ll : - : L
 - : l : - : L
 - : mm : - : M
 - : mn : $ : M
 - : m : - : M
+^(?:a|hu|fi|li|mo|lo|stro|you|lau) : nger : s?$ : NG G ER0
+^[^aeiouy]*[aiou] : nger : s?$ : NG ER0
 - : ng : $ : NG
 - : ng : s$ : NG
 - : ng : [st]h? : NG
@@ -569,6 +689,7 @@ ch : u : [bcdfgklmnpstvz][aeiouy] : UW
 - : yr : [eia] : AY R
 - : y : $ : IY0
 [aeiou] : y : [aeiou] : Y
+^[^aeiouy]+ : ying : $ : AY IH0 NG
 - : ying : $ : IY0 IH0 NG
 - : y : [^aeiouy] : IH
 - : y : - : IY0
@@ -589,7 +710,12 @@ for line in RULES_TEXT.strip().split("\n"):
 VOWELS = set("AA AE AH AO AW AY EH ER EY IH IY OW OY UH UW".split())
 # Endings that put the stress on the vowel before them, or on the one before that
 BEFORE = re.compile(r"(?:[st]ion|[st]ions|[sc]ious|[ct]ial|[ct]ian|ic|ics|ical|ity|ities|ify|logy|graphy|ience|ient|eous|ial|ual|ular|ium|ia|ive)$")
-PREFIX = re.compile(r"^(?:ex(?=[aeiou])|(?:aff|acc|app|att|ass|ann|supp|succ|suff|eff|opp|occ|corr)(?=[aeiourl])|(?:a(?=[bcdfglmnprstw][^bcdfgkpst]?[aeiou])|be|com|con|de|dis|ex|en|em|for|im|in|mis|ob|per|pre|pro|re|sub|sur|sus|to|un)[bcdfghjklmnpqrstvw])")
+# Beginnings that leave the stress to what follows (not "better" or "reference", so most need one consonant after them)
+PREFIX = re.compile(r"^(?:ex(?=[aeiou]|[cpt][a-z]*(?:[cp]t|nd|rn|in|ise|ose|ort|ect|ess|ire|ore|ang)(?:s|ed|ing|al|er|ly)?$)|de(?=scr|str|spi)|(?:aff|acc|app|att|ass|ann|supp|succ|suff|eff|opp|occ|corr|coll|comm)(?=[aeiourl])"
+                    r"|a(?=[bcdfglmnprstvw][^bcdfgkpst]?[aeiou])|en(?=[a-z])|(?:be|de|re|pre|se)(?=[bcdfghjklmnpqstvw][aeiouyrlhw])"
+                    r"|pro(?=vi|duc|pos|tect|nounc|mot|long|ceed)|(?:com|con|dis|em|im|in|mis|ob|per|sub|sur|sus|to|un)(?=[bcdfghjklmnpqrstvw])|for(?=get|give|bid))")
+# Words of two syllables that have it on the second
+SECOND = re.compile(r"(?:[rljs]ect|spect|[fc]ept|sist|quire|ceive|duce|clude|sume|plain|vide|pose|lieve|cide|nounce|tend|mit|ver[st]e?|pear|cord|form|tach|lay|low|noy|stroy|main|quest|vent)(?:s|ed|ing)?$")
 
 
 def is_vowel(phone):
@@ -628,7 +754,7 @@ def stressed(word, phones):
                 main = at[max(0, len(at) - 1 - min(tail, len(at) - 1))]
             if phones[main] == "AH0":
                 main = full[-1]
-        elif PREFIX.match(word) and len(full) > 1 and len(at) <= 3:
+        elif PREFIX.match(word) and len(full) > 1 and (len(at) <= 3 or SECOND.search(word)):
             main = full[1]
     out = []
     for i, p in enumerate(phones):
@@ -677,7 +803,7 @@ def pronounce(word):
                         return add_s(p)
                     if ending == "ed":
                         return p + (["IH0", "D"] if p[-1] in ("T", "D") else ["T"] if p[-1] in UNVOICED else ["D"])
-                    return p + {"ing": ["IH0", "NG"], "ly": ["L", "IY0"], "er": ["ER0"], "ness": ["N", "AH0", "S"],
+                    return (p[:-1] if ending == "ly" and p[-1] == "L" else p) + {"ing": ["IH0", "NG"], "ly": ["L", "IY0"], "er": ["ER0"], "ness": ["N", "AH0", "S"],
                                 "less": ["L", "AH0", "S"], "ful": ["F", "AH0", "L"]}[ending]
     return stressed(w, by_rule(w))
 
@@ -801,3 +927,92 @@ def chip(sounds):
             out += bytes(((4 - part) << 6 | sound, steps << 3, RATE << 4 | 8, ARTICULATION << 4 | loud, FILTER))
             n = 0 if stop else n - part
     return bytes(out)
+
+
+# ---- playing it ----
+
+PLAYER = 0x0C00                                     # where say.bin goes (runtime/say.s)
+SLOT_BYTE = 0x0C03
+STATUS_ADDR = 0x0C04
+SOUNDS_ADDR = 0x0D00
+LIMIT = (0xC000 - SOUNDS_ADDR) // 5 - 1             # sounds that fit, with the end mark
+END = bytes((0, 0, 0, 0x80, 0))
+HOW = {0: "still speaking?", 1: "spoken to the end", 2: "stopped by a key", 3: "no speech chip answered in that slot"}
+
+
+def seconds(data):
+    """How long the chip takes for these sounds."""
+    return sum(4 - (data[i] >> 6) for i in range(0, len(data), 5)) * 4096 * (16 - RATE) / XCK
+
+
+def player_image(slot, data):
+    """The player with its slot, and the sounds after it."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "say.bin"), "rb") as f:
+        img = bytearray(f.read())
+    img[SLOT_BYTE - PLAYER] = slot
+    return bytes(img).ljust(SOUNDS_ADDR - PLAYER, b"\0") + data + END
+
+
+def main():
+    import argparse
+    import time
+
+    import a2hdr
+    import send
+    ap = argparse.ArgumentParser(description="Speak English text in a robot voice, on a Mockingboard with an SSI-263 speech chip "
+                                 "(an A2Pico with a2picoMb imitates one). Experimental.")
+    ap.add_argument("text", nargs="?", help="what to say")
+    ap.add_argument("--file", help="say what is in this text file instead")
+    ap.add_argument("--port", help="serial port to the Apple II (leave out to only convert)")
+    a2hdr.add_baud_arg(ap)
+    ap.add_argument("--mockingboard", type=int, default=4, metavar="SLOT", help="the Mockingboard's slot (default 4)")
+    ap.add_argument("--pitch", type=float, default=101.0, help="how high the voice is, 70-250 Hz (default %(default)g)")
+    ap.add_argument("--speed", type=float, default=1.0, help="faster (above 1) or slower, 0.5-2")
+    ap.add_argument("--phones", action="store_true", help="print how each word is pronounced")
+    a = ap.parse_args()
+    if (a.text is None) == (a.file is None):
+        sys.exit("give the text to say, or --file")
+    if not 1 <= a.mockingboard <= 7:
+        sys.exit("--mockingboard: a slot, 1-7")
+    if not 70 <= a.pitch <= 250:
+        sys.exit("--pitch: 70-250 Hz")
+    if not 0.5 <= a.speed <= 2:
+        sys.exit("--speed: 0.5-2")
+    text = a.text
+    if a.file:
+        with open(a.file, encoding="utf-8") as f:
+            text = f.read()
+    if a.phones:
+        for words, _ in phrases(text):
+            for word in words:
+                print("%-16s %s" % (word, " ".join(pronounce(word))))
+    data = chip(speak(text, a.pitch, a.speed))
+    if not data:
+        sys.exit("there is nothing to say in that")
+    if len(data) // 5 > LIMIT:
+        sys.exit("too long: %d sounds, and %d fit (about %d minutes)" % (len(data) // 5, LIMIT, LIMIT * 0.05 / 60))
+    secs = seconds(data)
+    print("%.1f s of speech, %d bytes" % (secs, len(data)), file=sys.stderr)
+    if not a.port:
+        return
+    port = send.open_port(a.port, a.baud)
+    s = send.Sender(port)
+    s.send_blob(player_image(a.mockingboard, data), PLAYER)
+    print("speaking" if s.finish(PLAYER) else send.PROBABLY_STARTED, file=sys.stderr)
+    time.sleep(secs)
+    for _ in range(5):                              # the receiver answers again once the player has returned
+        try:
+            how = send.read_memory(port, STATUS_ADDR, 1, retries=1)[0]
+            break
+        except OSError:
+            time.sleep(0.2)
+    else:
+        sys.exit("the Apple II doesn't answer after the speech")
+    print(HOW.get(how, "status %d" % how), file=sys.stderr)
+    if how == 3:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

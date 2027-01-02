@@ -5,7 +5,7 @@ PYTHON ?= $(if $(wildcard .venv/bin/python3),.venv/bin/python3,python3)
 # Two receivers and boot disks: 115200 baud (the default) and 19200 baud.
 # Everything else (sequencer, video player, host tools) works with either.
 all: receiver.bin sequencer.bin video.bin boot.bin a2kit-boot.dsk \
-     receiver-19200.bin boot-19200.bin a2kit-boot-19200.dsk lcprobe.bin unpack.bin screenhold.bin mbplay.bin mbvideo.bin narrate.bin
+     receiver-19200.bin boot-19200.bin a2kit-boot-19200.dsk lcprobe.bin unpack.bin screenhold.bin mbplay.bin mbvideo.bin narrate.bin say.bin
 
 screenhold.bin: runtime/screenhold.s runtime/screenhold.cfg runtime/config.inc
 	ca65 -I runtime runtime/screenhold.s -o screenhold.o
@@ -34,6 +34,10 @@ mbvideo.bin: runtime/mbvideo.s runtime/mbvideo.cfg
 narrate.bin: runtime/narrate.s runtime/narrate.cfg runtime/config.inc
 	ca65 -I runtime runtime/narrate.s -o narrate.o
 	ld65 -C runtime/narrate.cfg narrate.o -o narrate.bin -Ln narrate.lbl
+
+say.bin: runtime/say.s runtime/say.cfg
+	ca65 -I runtime runtime/say.s -o say.o
+	ld65 -C runtime/say.cfg say.o -o say.bin
 
 sequencer.bin: runtime/sequencer.s runtime/sequencer.cfg runtime/speaker.inc
 	ca65 -I runtime runtime/sequencer.s -o sequencer.o
@@ -76,6 +80,7 @@ test: all
 	$(PYTHON) tools/test_mockingboard.py
 	$(PYTHON) tools/test_music.py
 	$(PYTHON) tools/test_narrate.py
+	$(PYTHON) tools/test_speech.py
 	$(PYTHON) tools/test_video.py
 	$(PYTHON) tools/test_audio.py
 	$(PYTHON) tools/test_language_card.py
@@ -100,4 +105,4 @@ smoke: all
 
 clean:
 	rm -f *.o receiver.bin sequencer.bin video.bin video.lbl boot.bin a2kit-boot.dsk \
-	      receiver-19200.bin boot-19200.bin a2kit-boot-19200.dsk lcprobe.bin unpack.bin screenhold.bin mbplay.bin mbvideo.bin narrate.bin narrate.lbl
+	      receiver-19200.bin boot-19200.bin a2kit-boot-19200.dsk lcprobe.bin unpack.bin screenhold.bin mbplay.bin mbvideo.bin narrate.bin narrate.lbl say.bin
