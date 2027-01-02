@@ -58,9 +58,13 @@ def ordinal(text):
     return " ".join(words)
 
 
+SPELL = "\x01"                                     # between letters that are said one by one: p.m., U.S.A.
+
+
 def money(m):
-    """$3.50, $1, $5 million"""
+    """$3.50, $1, $5 million, $5m"""
     whole, cents, size = m[1].replace(",", ""), m[2], m[3]
+    size = {"k": "thousand", "m": "million", "b": "billion", "bn": "billion"}.get(size.lower(), size) if size else ""
     if size:
         return "%s %s dollars" % (spoken_number(whole + (cents or "")), size)
     said = "%s dollar%s" % (spoken_number(whole), "" if int(whole) == 1 else "s")
@@ -75,20 +79,20 @@ def phrases(text):
     capitals = text.isupper()                           # all of it: then capitals don't mean initials
     if capitals:
         text = text.lower()
-    text = re.sub(r"\b((?:[A-Za-z]\.){2,})(\s+[A-Z]|\s*$)?", lambda m: " ".join(m[1].replace(".", " ").upper().split())
+    text = re.sub(r"\b((?:[A-Za-z]\.){2,})(\s+[A-Z]|\s*$)?", lambda m: SPELL.join(m[1].upper().strip(".").split("."))
                   + (". " + m[2].strip() if m[2] is not None and len(m[1]) < 5 else " " + (m[2] or "").strip()), text)     # p.m., U.S.A.
-    text = re.sub(r"\$(\d+(?:,\d{3})*)(\.\d+)?(?:\s+(thousand|million|billion)\b)?", money, text)
+    text = re.sub(r"\$(\d+(?:,\d{3})*)(\.\d+)?(?:\s*(thousand|million|billion|trillion|k|m|bn?)\b)?", lambda m: money(m) + " ", text, flags=re.I)
     for symbol, said in SYMBOLS.items():
         text = text.replace(symbol, said)
     text = re.sub(r"\b[Nn]o\.\s*(?=\d)", "number ", text)
-    text = re.sub(r"(\d+)(st|nd|rd|th)\b", lambda m: ordinal(m[1]), text)
+    text = re.sub(r"(\d+(?:,\d{3})*)(st|nd|rd|th)\b", lambda m: ordinal(m[1].replace(",", "")), text)
     text = re.sub(r"(\d)\s?(%s)\b" % "|".join(UNITS), lambda m: m[1] + " " + UNITS[m[2].lower()], text, flags=re.I)
     text = re.sub(r"\d+(?:,\d{3})*(?:\.\d+)?", lambda m: " " + spoken_number(m[0]) + " ", text)
     text = re.sub(r"\b(%s)\.(?=\s+\w)" % "|".join(ABBREVIATIONS), lambda m: ABBREVIATIONS[m[1].lower()], text, flags=re.I)
     text = re.sub(r"\b(%s)\.(\s+[a-z]|[,;:])?" % "|".join(AT_END), lambda m: AT_END[m[1].lower()] + (m[2] or "."), text, flags=re.I)
     text = re.sub(r"(?<=\w)\.(?=[A-Za-z])", " dot ", text)         # boot.dsk, example.com
     out, words = [], []
-    for token in re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)*|[.?!]+|[,;:()\"]|--+", text):
+    for token in re.findall(r"[A-Za-z]+(?:['\x01][A-Za-z]+)*|[.?!]+|[,;:()\"]|--+", text):
         if token[0].isalpha():
             words.append(token)
         elif words:
@@ -142,6 +146,10 @@ chaos K EY1 AA0 S|chemistry K EH1 M AH0 S T R IY0|chemical K EH1 M AH0 K AH0 L|a
 everybody EH1 V R IY0 B AA2 D IY0|everyone EH1 V R IY0 W AH2 N|everything EH1 V R IY0 TH IH2 NG|everywhere EH1 V R IY0 W EH2 R|everyday EH1 V R IY0 D EY2|every EH1 V R IY0
 anybody EH1 N IY0 B AA2 D IY0|anyone EH1 N IY0 W AH2 N|anything EH1 N IY0 TH IH2 NG|anywhere EH1 N IY0 W EH2 R|anyway EH1 N IY0 W EY2|nobody N OW1 B AA2 D IY0|nowhere N OW1 W EH2 R
 somebody S AH1 M B AA2 D IY0|someone S AH1 M W AH2 N|something S AH1 M TH IH2 NG|somewhere S AH1 M W EH2 R|sometimes S AH1 M T AY2 M Z|somehow S AH1 M HH AW2
+rise R AY1 Z|bother B AA1 DH ER0|engineer EH1 N JH AH0 N IH1 R|sewer S UW1 ER0|sheer SH IH1 R|housing HH AW1 Z IH0 NG|housed HH AW1 Z D|lively L AY1 V L IY0|hiss HH IH1 S|herring HH EH1 R IH0 NG
+separated S EH1 P ER0 EY2 T IH0 D|separates S EH1 P ER0 EY2 T S|separating S EH1 P ER0 EY2 T IH0 NG|suit S UW1 T|tearful T IH1 R F AH0 L|theses TH IY1 S IY0 Z|younger Y AH1 NG G ER0
+presented P R IH0 Z EH1 N T IH0 D|presenting P R IH0 Z EH1 N T IH0 NG|addressed AH0 D R EH1 S T|addressing AH0 D R EH1 S IH0 NG|pearl P ER1 L
+increase IH0 N K R IY1 S|decrease D IH0 K R IY1 S|cease S IY1 S|lease L IY1 S|promise P R AA1 M IH0 S|purchase P ER1 CH AH0 S|focus F OW1 K AH0 S|loss L AO1 S
 able EY1 B AH0 L|enable IH0 N EY1 B AH0 L|disable D IH0 S EY1 B AH0 L|level L EH1 V AH0 L|down D AW1 N|town T AW1 N|brown B R AW1 N
 crown K R AW1 N|clown K L AW1 N|being B IY1 IH0 NG|source S AO1 R S|value V AE1 L Y UW0|library L AY1 B R EH2 R IY0|libraries L AY1 B R EH2 R IY0 Z
 output AW1 T P UH2 T|input IH1 N P UH2 T|process P R AA1 S EH2 S|control K AH0 N T R OW1 L|device D IH0 V AY1 S|user Y UW1 Z ER0|itself IH0 T S EH1 L F
@@ -232,6 +240,7 @@ SOFT = "[eiy]"
 # those that are always weak. Two dots or more in front: only as an ending, after an earlier vowel.
 RULES_TEXT = r"""
 - : ased : $ : EY S T
+[aeiou] : sed : $ : Z D
 (?:m|pr) : ove : - : UW V
 (?:m|pr) : ov : ing$ : UW V
 f : ine : [sd]?$ : AY N
@@ -805,6 +814,10 @@ def p_weak(phone):
 def pronounce(word):
     """The phones of one word: 'speech' -> ['S', 'P', 'IY1', 'CH']."""
     w = word.lower()
+    if SPELL in w:
+        return [p for c in w if c in LETTERS for p in LETTERS[c].split()]
+    if re.fullmatch("[A-Z]{2,5}s", word):               # CPUs
+        return add_s(pronounce(word[:-1]))
     if w in EXCEPTIONS:
         return list(EXCEPTIONS[w])
     if len(w) == 1:
@@ -813,14 +826,14 @@ def pronounce(word):
         return [p for c in w if c in LETTERS for p in LETTERS[c].split()]
     for ending, said in (("n't", ["AH0", "N", "T"]), ("'ll", ["AH0", "L"]), ("'re", ["ER0"]), ("'ve", ["V"]), ("'d", ["D"]), ("'m", ["M"])):
         if w.endswith(ending) and len(w) > len(ending):
-            return pronounce(w[:-len(ending)]) + said
+            return pronounce(word[:-len(ending)]) + said
     if w.endswith("'s"):
-        return add_s(pronounce(w[:-2]))
+        return add_s(pronounce(word[:-2]))
     w = w.replace("'", "")
     for ending in ("s", "ed", "ing", "ly", "er", "ness", "less", "ful"):        # an exception with an ending
         stem = w[:-len(ending)]
-        if w.endswith(ending) and len(stem) > 2:
-            for s in (stem, stem + "e") + ((stem[:-1],) if stem[-1:] == stem[-2:-1] else ()):
+        if w.endswith(ending) and len(stem) > 2 and not w.endswith("ss"):
+            for s in ((stem,) if ending == "s" else (stem, stem + "e")) + ((stem[:-1],) if stem[-1:] == stem[-2:-1] else ()):
                 if s in EXCEPTIONS:
                     p = list(EXCEPTIONS[s])
                     if ending == "s":
@@ -1024,15 +1037,18 @@ def main():
     s = send.Sender(port)
     s.send_blob(player_image(a.mockingboard, data), PLAYER)
     print("speaking" if s.finish(PLAYER) else send.PROBABLY_STARTED, file=sys.stderr)
-    time.sleep(secs)
-    for _ in range(5):                              # the receiver answers again once the player has returned
+    end, late = time.time() + secs, 0
+    time.sleep(0.5)                                 # (with no chip there it has returned by then)
+    while True:                                     # the receiver answers again once the player has returned
         try:
             how = send.read_memory(port, STATUS_ADDR, 1, retries=1)[0]
             break
         except OSError:
-            time.sleep(0.2)
-    else:
-        sys.exit("the Apple II doesn't answer after the speech")
+            left = end - time.time()
+            late += left <= 0
+            if late > 5:
+                sys.exit("the Apple II doesn't answer after the speech")
+            time.sleep(min(max(left, 0.2), 30))     # now and then: a key may have stopped it
     print(HOW.get(how, "status %d" % how), file=sys.stderr)
     if how == 3:
         sys.exit(1)

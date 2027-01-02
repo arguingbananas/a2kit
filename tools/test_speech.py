@@ -21,9 +21,10 @@ expect(said == [("doctor Lee paid twenty five dollars", ","), ("or three point f
 SAID = {"I said no. Then we left.": "I said no. Then we left.", "No. 5 is alive": "number five is alive.", "Apples, pears, etc.": "Apples, pears, et cetera.",
         "It costs $3.50 today": "It costs three dollars and fifty cents today.", "$1 or $5 million": "one dollar or five million dollars.", "a caf\u00e9\u2026 na\u00efve": "a cafe. naive.",
         "At 5 p.m. today.": "At five P M today.", "The U.S.A. is big.": "The U S A is big.", "open boot.dsk now": "open boot dot dsk now.", "THE BIG DOG RAN AWAY.": "the big dog ran away.",
-        "It ends at 5 p.m. We left.": "It ends at five P M. We left.", "48 KB, 1.5 MHz": "forty eight kilobytes, one point five megahertz.", "Mr. Fox vs. Dr. No": "mister Fox versus doctor No."}
+        "It ends at 5 p.m. We left.": "It ends at five P M. We left.", "The 1,000th visitor": "The one thousandth visitor.", "$100k, $5m or $2bn": "one hundred thousand dollars, five million dollars or two billion dollars.",
+        "48 KB, 1.5 MHz": "forty eight kilobytes, one point five megahertz.", "Mr. Fox vs. Dr. No": "mister Fox versus doctor No."}
 for text, want in SAID.items():
-    got = " ".join(" ".join(w) + e for w, e in speech.phrases(text))
+    got = " ".join(" ".join(w) + e for w, e in speech.phrases(text)).replace(speech.SPELL, " ")
     expect(got == want, "%r is read as %r" % (text, got))
 expect([speech.number_words(n) for n in (0, 13, 40, 99, 100, 2001)] == ["zero", "thirteen", "forty", "ninety nine", "one hundred", "two thousand one"], "numbers")
 for word, want in (("speech", "S P IY1 CH"), ("computers", "K AH0 M P Y UW1 T ER0 Z"), ("best", "B EH1 S T"), ("making", "M EY1 K IH0 NG"),
@@ -31,7 +32,8 @@ for word, want in (("speech", "S P IY1 CH"), ("computers", "K AH0 M P Y UW1 T ER
                    ("bridge", "B R IH1 JH"), ("finger", "F IH1 NG G ER0"), ("longer", "L AO1 NG G ER0"), ("singer", "S IH1 NG ER0"), ("danger", "D EY1 N JH ER0"),
                    ("flying", "F L AY1 IH0 NG"), ("carrying", "K AE1 R IY0 IH0 NG"), ("remove", "R IH0 M UW1 V"), ("provided", "P R AH0 V AY1 D IH0 D"),
                    ("described", "D IH0 S K R AY1 B D"), ("automatically", "AO2 T AH0 M AE1 T IH0 K L IY0"), ("based", "B EY1 S T"), ("locally", "L OW1 K AH0 L IY0"),
-                   ("better", "B EH1 T ER0"), ("something", "S AH1 M TH IH2 NG"), ("queues", "K Y UW1 Z"), ("search", "S ER1 CH")):
+                   ("better", "B EH1 T ER0"), ("something", "S AH1 M TH IH2 NG"), ("queues", "K Y UW1 Z"), ("closed", "K L OW1 Z D"), ("increased", "IH0 N K R IY1 S T"),
+                   ("IBM's", "AY1 B IY1 EH1 M Z"), ("CPUs", "S IY1 P IY1 Y UW1 Z"), ("loss", "L AO1 S"), ("bother", "B AA1 DH ER0"), ("rises", "R AY1 Z IH0 Z"), ("search", "S ER1 CH")):
     got = " ".join(speech.pronounce(word))
     expect(got == want, "%s is %s" % (word, got))
 bad = []
@@ -148,8 +150,8 @@ expect(how == 1 and len(c.sounds) == 400, "sounds over many pages")
 
 
 # ---- the command ----
-def play_with_fake(text, sizes=(4.2,)):
-    """main() with an Apple II that doesn't answer until the speech is over; each failed read takes 4.2 s"""
+def play_with_fake(text, size=4.2, stops=None, status=b"\x01"):
+    """main() with an Apple II that doesn't answer until the speech is over; each failed read takes 4.2 s. stops: it is over after that many seconds already"""
     import contextlib
     import io
     import time
@@ -158,28 +160,42 @@ def play_with_fake(text, sizes=(4.2,)):
     now, over = [0.0], []
     class Sender:
         def __init__(self, port): pass
-        def send_blob(self, d, addr): over.append(speech.seconds(d[0x100:-5]))
+        def send_blob(self, d, addr): over.append(stops or speech.seconds(d[0x100:-5]))
         def finish(self, addr): return True
     def read(port, addr, n, retries=5):
         if now[0] < over[0]:
-            now[0] += sizes[0]
+            now[0] += size
             raise OSError("no answer")
-        return b"\x01"
-    kept = send.Sender, send.open_port, send.read_memory, time.sleep, sys.argv
+        return status
+    kept = send.Sender, send.open_port, send.read_memory, time.sleep, time.time, sys.argv
     send.Sender, send.open_port, send.read_memory, sys.argv = Sender, lambda *a: None, read, ["say", text, "--port", "x"]
     time.sleep = lambda s: now.__setitem__(0, now[0] + s)
+    time.time = lambda: now[0]
     err = io.StringIO()
     try:
         with contextlib.redirect_stderr(err):
-            speech.main()
+            try:
+                speech.main()
+            except SystemExit as e:
+                print(e, file=err)
     finally:
-        send.Sender, send.open_port, send.read_memory, time.sleep, sys.argv = kept
-    return "spoken to the end" in err.getvalue(), now[0] - over[0]
+        send.Sender, send.open_port, send.read_memory, time.sleep, time.time, sys.argv = kept
+    return err.getvalue(), now[0] - over[0]
 
 
+a_m = speech.phrases("10 a.m.")[0][0][-1]
+expect(speech.pronounce(a_m) == ["EY1", "EH1", "M"], "a.m. is spelled out: %r" % a_m)
 for text in ("Hello.", "One two three.", "A longer sentence, to see that the end is waited for."):
-    ok, after = play_with_fake(text)
-    expect(ok and after < 5, "a2kit say waits for the end of %r" % text)
+    said, after = play_with_fake(text)
+    expect("spoken to the end" in said and after < 5, "a2kit say waits for the end of %r" % text)
+
+story = "This is a long story. " * 60
+said, after = play_with_fake(story, stops=0.2, status=b"\x03")
+expect("no speech chip" in said and after < 1, "no chip: a2kit say says so at once, also for a long text")
+said, after = play_with_fake(story, stops=20, status=b"\x02")
+expect("stopped by a key" in said and after < 35, "a key: noticed before the text would have ended")
+said, after = play_with_fake("Hello.", stops=1e9)
+expect("doesn't answer after the speech" in said, "an Apple II that never answers again")
 
 
 def say(*args):
